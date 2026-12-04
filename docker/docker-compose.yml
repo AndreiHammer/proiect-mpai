@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["postgres"]
+    container_name: mpai-postgres
+    environment:
+      POSTGRES_DB: mpai_shop
+      POSTGRES_USER: mpai
+      POSTGRES_PASSWORD: mpai
+    ports:
+      - "5432:5432"
+    volumes:
+      - mpai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mpai -d mpai_shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app-postgres:
+    image: andreihammer/proiect-mpai:latest
+    profiles: ["postgres"]
+    container_name: mpai-app-postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mpai_shop
+      SPRING_DATASOURCE_USERNAME: mpai
+      SPRING_DATASOURCE_PASSWORD: mpai
+    ports:
+      - "8080:8080"
+
+  app-h2:
+    image: andreihammer/proiect-mpai:latest
+    profiles: ["h2"]
+    container_name: mpai-app-h2
+    environment:
+      SPRING_PROFILES_ACTIVE: h2
+    ports:
+      - "8080:8080"
+
+volumes:
+  mpai_pgdata:

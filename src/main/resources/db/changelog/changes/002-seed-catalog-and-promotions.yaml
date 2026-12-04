@@ -1,0 +1,156 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-seed-catalog-and-promotions
+      author: proiect-mpai
+      changes:
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "BOOK-001" }
+              - column: { name: name, value: "Clean Code — Robert C. Martin" }
+              - column: { name: description, value: "Ghid practic de scriere a codului curat și mentenabil." }
+              - column: { name: category, value: "BOOKS" }
+              - column: { name: price, valueNumeric: "100.00" }
+              - column: { name: stock_quantity, valueNumeric: "15" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "BOOK-002" }
+              - column: { name: name, value: "Design Patterns (GoF)" }
+              - column: { name: description, value: "Elemente de software reutilizabil orientat pe obiecte." }
+              - column: { name: category, value: "BOOKS" }
+              - column: { name: price, valueNumeric: "120.00" }
+              - column: { name: stock_quantity, valueNumeric: "12" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "BOOK-003" }
+              - column: { name: name, value: "Effective Java — Joshua Bloch" }
+              - column: { name: description, value: "Cele mai bune practici pentru dezvoltarea în Java." }
+              - column: { name: category, value: "BOOKS" }
+              - column: { name: price, valueNumeric: "95.00" }
+              - column: { name: stock_quantity, valueNumeric: "10" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "ELEC-001" }
+              - column: { name: name, value: "Căști Wireless ANC" }
+              - column: { name: description, value: "Anulare activă a zgomotului, autonomie 30 de ore." }
+              - column: { name: category, value: "ELECTRONICS" }
+              - column: { name: price, valueNumeric: "200.00" }
+              - column: { name: stock_quantity, valueNumeric: "8" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "ELEC-002" }
+              - column: { name: name, value: "Tastatură Mecanică TKL" }
+              - column: { name: description, value: "Switch-uri tactile silențioase, iluminare RGB." }
+              - column: { name: category, value: "ELECTRONICS" }
+              - column: { name: price, valueNumeric: "320.00" }
+              - column: { name: stock_quantity, valueNumeric: "6" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "ELEC-003" }
+              - column: { name: name, value: "SSD NVMe 1TB PCIe 4.0" }
+              - column: { name: description, value: "Viteză de citire până la 7000 MB/s, ideal pentru stații de lucru." }
+              - column: { name: category, value: "ELECTRONICS" }
+              - column: { name: price, valueNumeric: "380.00" }
+              - column: { name: stock_quantity, valueNumeric: "4" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "HOME-001" }
+              - column: { name: name, value: "Espressor Automat Compact" }
+              - column: { name: description, value: "Râșniță ceramică integrată, presiune 15 bar." }
+              - column: { name: category, value: "HOME" }
+              - column: { name: price, valueNumeric: "850.00" }
+              - column: { name: stock_quantity, valueNumeric: "5" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "HOME-002" }
+              - column: { name: name, value: "Lampă Birou LED Reglabilă" }
+              - column: { name: description, value: "Lumină caldă/rece cu control tactil și încărcare USB-C." }
+              - column: { name: category, value: "HOME" }
+              - column: { name: price, valueNumeric: "140.00" }
+              - column: { name: stock_quantity, valueNumeric: "14" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "ACC-001" }
+              - column: { name: name, value: "Rucsac Laptop 16\"" }
+              - column: { name: description, value: "Material impermeabil cu compartiment dedicat pentru laptop." }
+              - column: { name: category, value: "ACCESSORIES" }
+              - column: { name: price, valueNumeric: "160.00" }
+              - column: { name: stock_quantity, valueNumeric: "9" }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: sku, value: "ACC-002" }
+              - column: { name: name, value: "Mouse Ergonomic Wireless" }
+              - column: { name: description, value: "Senzor optic de precizie, conectare multi-device." }
+              - column: { name: category, value: "ACCESSORIES" }
+              - column: { name: price, valueNumeric: "180.00" }
+              - column: { name: stock_quantity, valueNumeric: "3" }
+
+        - insert:
+            tableName: promotions
+            columns:
+              - column: { name: name, value: "2+1 Gratis la Cărți" }
+              - column: { name: description, value: "La fiecare 3 exemplare din aceeași carte, unul este gratuit." }
+              - column: { name: type, value: "BUY_TWO_GET_ONE" }
+              - column: { name: target_category, value: "BOOKS" }
+              - column: { name: priority, valueNumeric: "1" }
+              - column: { name: is_bundle_promotion, valueBoolean: "true" }
+              - column: { name: active, valueBoolean: "true" }
+        - insert:
+            tableName: promotions
+            columns:
+              - column: { name: name, value: "Reducere 15% Electronice" }
+              - column: { name: description, value: "15% reducere aplicată produselor din categoria Electronice." }
+              - column: { name: type, value: "PERCENTAGE" }
+              - column: { name: target_category, value: "ELECTRONICS" }
+              - column: { name: discount_value, valueNumeric: "15.00" }
+              - column: { name: priority, valueNumeric: "2" }
+              - column: { name: is_bundle_promotion, valueBoolean: "true" }
+              - column: { name: active, valueBoolean: "true" }
+        - insert:
+            tableName: promotions
+            columns:
+              - column: { name: name, value: "50 RON reducere la coș >= 300 RON" }
+              - column: { name: description, value: "Reducere fixă de 50 RON pentru coșuri cu valoare de cel puțin 300 RON." }
+              - column: { name: type, value: "THRESHOLD" }
+              - column: { name: discount_value, valueNumeric: "50.00" }
+              - column: { name: min_order_amount, valueNumeric: "300.00" }
+              - column: { name: priority, valueNumeric: "3" }
+              - column: { name: is_bundle_promotion, valueBoolean: "true" }
+              - column: { name: active, valueBoolean: "true" }
+        - insert:
+            tableName: promotions
+            columns:
+              - column: { name: name, value: "Extra 10% Accesorii" }
+              - column: { name: description, value: "10% reducere pentru produsele din categoria Accesorii." }
+              - column: { name: type, value: "PERCENTAGE" }
+              - column: { name: target_category, value: "ACCESSORIES" }
+              - column: { name: discount_value, valueNumeric: "10.00" }
+              - column: { name: priority, valueNumeric: "4" }
+              - column: { name: is_bundle_promotion, valueBoolean: "true" }
+              - column: { name: active, valueBoolean: "false" }
+        - insert:
+            tableName: promotions
+            columns:
+              - column: { name: name, value: "Ofertă Exclusivă 25% (Peste 400 RON)" }
+              - column: { name: description, value: "Reducere exclusivă de 25% pe întregul coș la comenzi de minimum 400 RON." }
+              - column: { name: type, value: "PERCENTAGE" }
+              - column: { name: discount_value, valueNumeric: "25.00" }
+              - column: { name: min_order_amount, valueNumeric: "400.00" }
+              - column: { name: priority, valueNumeric: "0" }
+              - column: { name: is_bundle_promotion, valueBoolean: "false" }
+              - column: { name: active, valueBoolean: "false" }
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "SYSTEM_INIT" }
+              - column: { name: message, value: "Catalog și promoții inițializate" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }
