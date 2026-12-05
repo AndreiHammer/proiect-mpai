@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Catalog')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('catalog')}"></header>
+
+<main class="container main-content">
+    <section class="page-header">
+        <div>
+            <h1>Product Catalog</h1>
+            <p class="subtitle">Browse available products and filter by category, price range, keyword, or stock.</p>
+        </div>
+    </section>
+
+    <section class="card filter-card">
+        <form th:action="@{/catalog}" th:object="${filter}" method="get" class="filter-form">
+            <div class="form-grid">
+                <div class="form-field">
+                    <label for="category">Category</label>
+                    <select id="category" th:field="*{category}">
+                        <option value="">All categories</option>
+                        <option th:each="cat : ${categories}"
+                                th:value="${cat}"
+                                th:text="${cat}"></option>
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="keyword">Keyword</label>
+                    <input id="keyword"
+                           type="text"
+                           th:field="*{keyword}"
+                           placeholder="Name, description, or SKU">
+                </div>
+
+                <div class="form-field">
+                    <label for="minPrice">Min price (RON)</label>
+                    <input id="minPrice"
+                           type="number"
+                           th:field="*{minPrice}"
+                           step="0.01"
+                           min="0"
+                           placeholder="0.00">
+                </div>
+
+                <div class="form-field">
+                    <label for="maxPrice">Max price (RON)</label>
+                    <input id="maxPrice"
+                           type="number"
+                           th:field="*{maxPrice}"
+                           step="0.01"
+                           min="0"
+                           placeholder="1000.00">
+                </div>
+            </div>
+
+            <div class="filter-actions">
+                <label class="checkbox-label" for="inStock">
+                    <input id="inStock" type="checkbox" th:field="*{inStock}">
+                    <span>In stock only</span>
+                </label>
+
+                <div class="button-group">
+                    <button type="submit" class="btn btn-primary">Filter</button>
+                    <a th:if="${hasActiveFilter}" th:href="@{/catalog}" class="btn btn-secondary">Reset</a>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <section class="results-bar">
+        <p class="results-count">
+            Showing <strong th:text="${#lists.size(products)}">0</strong>
+            <span th:text="${#lists.size(products) == 1 ? 'product' : 'products'}">products</span>
+            <span th:if="${hasActiveFilter}" class="filter-indicator">(filtered)</span>
+        </p>
+    </section>
+
+    <section th:if="${#lists.isEmpty(products)}" class="card empty-state">
+        <h2>No products match your filters</h2>
+        <p>Try broadening your search criteria or clearing the active filters.</p>
+        <a th:href="@{/catalog}" class="btn btn-secondary">Clear filters</a>
+    </section>
+
+    <section th:unless="${#lists.isEmpty(products)}" class="product-grid">
+        <article th:each="product : ${products}" class="card product-card">
+            <div class="product-meta">
+                <span class="badge badge-category" th:text="${product.productCategory}">CATEGORY</span>
+                <span class="sku" th:text="${product.sku}">SKU-001</span>
+            </div>
+
+            <h2 class="product-title" th:text="${product.name}">Product Name</h2>
+            <p class="product-description"
+               th:text="${product.description != null and !#strings.isEmpty(product.description) ? product.description : 'No description available.'}">
+                Product description
+            </p>
+
+            <div class="product-footer">
+                <span class="product-price"
+                      th:text="${#numbers.formatDecimal(product.price, 1, 2) + ' RON'}">0.00 RON</span>
+
+                <span th:if="${product.stockQuantity != null and product.stockQuantity > 0}"
+                      class="badge badge-in-stock"
+                      th:text="${'In stock (' + product.stockQuantity + ')'}">In stock</span>
+                <span th:unless="${product.stockQuantity != null and product.stockQuantity > 0}"
+                      class="badge badge-out-of-stock">Out of stock</span>
+            </div>
+        </article>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>
