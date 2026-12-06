@@ -1,14 +1,16 @@
 package com.csie.proiectmpai.presentation.controller;
 
 import com.csie.proiectmpai.model.dto.CatalogFilterForm;
+import com.csie.proiectmpai.model.dto.CatalogPageDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.service.ProductService;
+import com.csie.proiectmpai.utils.Constants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.servlet.ModelAndView;
 
 import java.util.List;
 
@@ -24,27 +26,18 @@ public class CatalogController {
     }
 
     @GetMapping("/catalog")
-    public String showCatalog(@ModelAttribute("filter") CatalogFilterForm filter, Model model) {
-        final boolean filtered = hasActiveFilter(filter);
+    public ModelAndView showCatalog(@ModelAttribute(Constants.MODEL_FILTER) CatalogFilterForm filter) {
+        final boolean filtered = filter != null && filter.hasActiveFilter();
         final List<ProductDto> products = filtered
                 ? productService.getFilteredProductCatalog(filter)
                 : productService.getAllProducts();
 
-        model.addAttribute("products", products);
-        model.addAttribute("categories", ProductCategory.values());
-        model.addAttribute("hasActiveFilter", filtered);
+        final CatalogPageDto page = CatalogPageDto.builder()
+                .products(products)
+                .categories(ProductCategory.values())
+                .hasActiveFilter(filtered)
+                .build();
 
-        return "catalog";
-    }
-
-    private boolean hasActiveFilter(CatalogFilterForm filter) {
-        if (filter == null) {
-            return false;
-        }
-        return filter.getCategory() != null
-                || filter.getMinPrice() != null
-                || filter.getMaxPrice() != null
-                || (filter.getKeyword() != null && !filter.getKeyword().isBlank())
-                || filter.isInStock();
+        return new ModelAndView(Constants.VIEW_CATALOG, Constants.MODEL_PAGE, page);
     }
 }

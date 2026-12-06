@@ -19,7 +19,7 @@
                     <label for="category">Category</label>
                     <select id="category" th:field="*{category}">
                         <option value="">All categories</option>
-                        <option th:each="cat : ${categories}"
+                        <option th:each="cat : ${page.categories}"
                                 th:value="${cat}"
                                 th:text="${cat}"></option>
                     </select>
@@ -62,7 +62,7 @@
 
                 <div class="button-group">
                     <button type="submit" class="btn btn-primary">Filter</button>
-                    <a th:if="${hasActiveFilter}" th:href="@{/catalog}" class="btn btn-secondary">Reset</a>
+                    <a th:if="${page.hasActiveFilter}" th:href="@{/catalog}" class="btn btn-secondary">Reset</a>
                 </div>
             </div>
         </form>
@@ -70,20 +70,20 @@
 
     <section class="results-bar">
         <p class="results-count">
-            Showing <strong th:text="${#lists.size(products)}">0</strong>
-            <span th:text="${#lists.size(products) == 1 ? 'product' : 'products'}">products</span>
-            <span th:if="${hasActiveFilter}" class="filter-indicator">(filtered)</span>
+            Showing <strong th:text="${#lists.size(page.products)}">0</strong>
+            <span th:text="${#lists.size(page.products) == 1 ? 'product' : 'products'}">products</span>
+            <span th:if="${page.hasActiveFilter}" class="filter-indicator">(filtered)</span>
         </p>
     </section>
 
-    <section th:if="${#lists.isEmpty(products)}" class="card empty-state">
+    <section th:if="${#lists.isEmpty(page.products)}" class="card empty-state">
         <h2>No products match your filters</h2>
         <p>Try broadening your search criteria or clearing the active filters.</p>
         <a th:href="@{/catalog}" class="btn btn-secondary">Clear filters</a>
     </section>
 
-    <section th:unless="${#lists.isEmpty(products)}" class="product-grid">
-        <article th:each="product : ${products}" class="card product-card">
+    <section th:unless="${#lists.isEmpty(page.products)}" class="product-grid">
+        <article th:each="product : ${page.products}" class="card product-card">
             <div class="product-meta">
                 <span class="badge badge-category" th:text="${product.productCategory}">CATEGORY</span>
                 <span class="sku" th:text="${product.sku}">SKU-001</span>

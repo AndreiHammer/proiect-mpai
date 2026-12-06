@@ -18,4 +18,12 @@ public class CatalogFilterForm {
     private BigDecimal maxPrice;
     private String keyword;
     private boolean inStock;
+
+    public boolean hasActiveFilter() {
+        return category != null
+                || minPrice != null
+                || maxPrice != null
+                || (keyword != null && !keyword.isBlank())
+                || inStock;
+    }
 }

@@ -9,8 +9,11 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -18,6 +21,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,37 +101,42 @@ class ProductServiceTest {
 
     @Test
     void getFilteredProductCatalogHandlesNullAndEmptyFilters() {
-        when(productRepository.findAllByOrderByNameAsc()).thenReturn(List.of(cleanCode, headphones, outOfStockMouse));
+        Sort expectedSort = Sort.by(Sort.Direction.ASC, "name");
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort)))
+                .thenReturn(List.of(cleanCode, headphones, outOfStockMouse));
 
-        assertThat(productService.getFilteredProductCatalog(null)).hasSize(3);
-        assertThat(productService.getFilteredProductCatalog(new CatalogFilterForm())).hasSize(3);
+        assertThat(productService.getFilteredProductCatalog(null))
+                .extracting(ProductDto::getSku)
+                .containsExactly("BOOK-001", "ELEC-001", "ACC-002");
+        assertThat(productService.getFilteredProductCatalog(new CatalogFilterForm()))
+                .extracting(ProductDto::getSku)
+                .containsExactly("BOOK-001", "ELEC-001", "ACC-002");
+
+        verify(productRepository, times(2))
+                .findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort));
+        verify(productRepository, never()).findAllByOrderByNameAsc();
     }
 
     @Test
-    void getFilteredProductCatalogAppliesCategoryPriceKeywordAndInStockFilters() {
-        when(productRepository.findAllByOrderByNameAsc()).thenReturn(List.of(cleanCode, headphones, outOfStockMouse));
+    void getFilteredProductCatalogDelegatesToRepositoryWithSpecificationAndNameSort() {
+        Sort expectedSort = Sort.by(Sort.Direction.ASC, "name");
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort)))
+                .thenReturn(List.of(cleanCode));
 
-        CatalogFilterForm byCategory = CatalogFilterForm.builder()
+        CatalogFilterForm filter = CatalogFilterForm.builder()
                 .category(ProductCategory.BOOKS)
-                .build();
-        assertThat(productService.getFilteredProductCatalog(byCategory))
-                .extracting(ProductDto::getSku)
-                .containsExactly("BOOK-001");
-
-        CatalogFilterForm byPriceRange = CatalogFilterForm.builder()
-                .minPrice(new BigDecimal("150.00"))
-                .maxPrice(new BigDecimal("200.00"))
-                .build();
-        assertThat(productService.getFilteredProductCatalog(byPriceRange))
-                .extracting(ProductDto::getSku)
-                .containsExactly("ELEC-001", "ACC-002");
-
-        CatalogFilterForm byKeywordAndInStock = CatalogFilterForm.builder()
-                .keyword("  WIRELESS  ")
+                .minPrice(new BigDecimal("50.00"))
+                .maxPrice(new BigDecimal("150.00"))
+                .keyword("  clean  ")
                 .inStock(true)
                 .build();
-        assertThat(productService.getFilteredProductCatalog(byKeywordAndInStock))
+
+        List<ProductDto> result = productService.getFilteredProductCatalog(filter);
+
+        assertThat(result)
                 .extracting(ProductDto::getSku)
-                .containsExactly("ELEC-001");
+                .containsExactly("BOOK-001");
+        verify(productRepository).findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort));
+        verify(productRepository, never()).findAllByOrderByNameAsc();
     }
 }

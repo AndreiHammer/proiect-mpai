@@ -1,124 +1,170 @@
 package com.csie.proiectmpai.model.specification;
 
+import com.csie.proiectmpai.audit.AuditAware;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.repository.ProductRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@DataJpaTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:productspecdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
+        "spring.liquibase.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+@Import(AuditAware.class)
 class SpecificationTest {
 
-    private Product sampleBookInStock() {
-        return Product.builder()
-                .id(1L)
-                .sku("BOOK-001")
-                .name("Clean Code")
-                .description("Guide to maintainable software")
-                .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
-                .stockQuantity(15)
-                .build();
-    }
+    private static final Sort BY_NAME_ASC = Sort.by(Sort.Direction.ASC, "name");
 
-    private Product sampleElectronicsOutOfStock() {
-        return Product.builder()
-                .id(2L)
-                .sku("ELEC-001")
-                .name("Wireless Headphones")
-                .description(null)
-                .category(ProductCategory.ELECTRONICS)
-                .price(new BigDecimal("250.00"))
-                .stockQuantity(0)
-                .build();
-    }
+    @Autowired
+    private ProductRepository productRepository;
 
-    @Test
-    void categorySpecificationMatchesAndHandlesNulls() {
-        Product book = sampleBookInStock();
-        Product electronics = sampleElectronicsOutOfStock();
-
-        Specification_DP<Product> booksSpec = new ProductCategorySpecification(ProductCategory.BOOKS);
-        assertThat(booksSpec.isSatisfiedBy(book)).isTrue();
-        assertThat(booksSpec.isSatisfiedBy(electronics)).isFalse();
-        assertThat(booksSpec.isSatisfiedBy(null)).isFalse();
-
-        Specification_DP<Product> nullCategorySpec = new ProductCategorySpecification(null);
-        assertThat(nullCategorySpec.isSatisfiedBy(book)).isTrue();
-        assertThat(nullCategorySpec.isSatisfiedBy(electronics)).isTrue();
+    @BeforeEach
+    void setUp() {
+        productRepository.deleteAll();
+        productRepository.saveAllAndFlush(List.of(
+                Product.builder()
+                        .sku("BOOK-001")
+                        .name("Clean Code")
+                        .description("Guide to maintainable software")
+                        .category(ProductCategory.BOOKS)
+                        .price(new BigDecimal("100.00"))
+                        .stockQuantity(15)
+                        .build(),
+                Product.builder()
+                        .sku("ELEC-001")
+                        .name("Wireless Headphones")
+                        .description(null)
+                        .category(ProductCategory.ELECTRONICS)
+                        .price(new BigDecimal("250.00"))
+                        .stockQuantity(0)
+                        .build(),
+                Product.builder()
+                        .sku("ACC-002")
+                        .name("Wireless Ergonomic Mouse")
+                        .description("Precision optical sensor")
+                        .category(ProductCategory.ACCESSORIES)
+                        .price(new BigDecimal("180.00"))
+                        .stockQuantity(5)
+                        .build()
+        ));
     }
 
     @Test
-    void priceRangeSpecificationChecksBoundariesAndNullBounds() {
-        Product book = sampleBookInStock();
+    void hasCategoryMatchesSelectedCategoryAndHandlesNull() {
+        List<Product> books = productRepository.findAll(ProductSpecification.hasCategory(ProductCategory.BOOKS), BY_NAME_ASC);
+        assertThat(books).extracting(Product::getSku).containsExactly("BOOK-001");
 
-        assertThat(new ProductPriceRangeSpecification(new BigDecimal("100.00"), new BigDecimal("200.00")).isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductPriceRangeSpecification(new BigDecimal("50.00"), new BigDecimal("100.00")).isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductPriceRangeSpecification(new BigDecimal("100.01"), new BigDecimal("200.00")).isSatisfiedBy(book)).isFalse();
-        assertThat(new ProductPriceRangeSpecification(new BigDecimal("10.00"), new BigDecimal("99.99")).isSatisfiedBy(book)).isFalse();
-
-        assertThat(new ProductPriceRangeSpecification(new BigDecimal("100.00"), null).isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductPriceRangeSpecification(null, new BigDecimal("100.00")).isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductPriceRangeSpecification(null, null).isSatisfiedBy(book)).isTrue();
-
-        Product noPrice = Product.builder().sku("X").name("No Price").category(ProductCategory.HOME).stockQuantity(1).build();
-        assertThat(new ProductPriceRangeSpecification(BigDecimal.ZERO, BigDecimal.TEN).isSatisfiedBy(noPrice)).isFalse();
-        assertThat(new ProductPriceRangeSpecification(BigDecimal.ZERO, BigDecimal.TEN).isSatisfiedBy(null)).isFalse();
+        List<Product> all = productRepository.findAll(ProductSpecification.hasCategory(null), BY_NAME_ASC);
+        assertThat(all).extracting(Product::getSku).containsExactly("BOOK-001", "ACC-002", "ELEC-001");
     }
 
     @Test
-    void keywordSpecificationMatchesNameDescriptionSkuCaseInsensitivelyAndTrims() {
-        Product book = sampleBookInStock();
-        Product electronics = sampleElectronicsOutOfStock();
+    void hasPriceBetweenChecksInclusiveBoundariesAndNullBounds() {
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(new BigDecimal("100.00"), new BigDecimal("200.00")), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002");
 
-        assertThat(new ProductKeywordSpecification("  CLEAN  ").isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("Maintainable").isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("book-001").isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("BOOK-001").isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("nonexistent").isSatisfiedBy(book)).isFalse();
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(new BigDecimal("100.00"), new BigDecimal("100.00")), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
 
-        assertThat(new ProductKeywordSpecification("headphones").isSatisfiedBy(electronics)).isTrue();
-        assertThat(new ProductKeywordSpecification("missing").isSatisfiedBy(electronics)).isFalse();
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(new BigDecimal("100.01"), new BigDecimal("179.99")), BY_NAME_ASC))
+                .isEmpty();
 
-        assertThat(new ProductKeywordSpecification(null).isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("   ").isSatisfiedBy(book)).isTrue();
-        assertThat(new ProductKeywordSpecification("clean").isSatisfiedBy(null)).isFalse();
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(new BigDecimal("180.00"), null), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("ACC-002", "ELEC-001");
+
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(null, new BigDecimal("100.00")), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
+
+        assertThat(productRepository.findAll(
+                ProductSpecification.hasPriceBetween(null, null), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002", "ELEC-001");
     }
 
     @Test
-    void inStockSpecificationChecksPositiveQuantityAndNullSafety() {
-        ProductInStockSpecification spec = new ProductInStockSpecification();
+    void containsKeywordMatchesNameDescriptionSkuCaseInsensitivelyAndHandlesNulls() {
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("  CLEAN  "), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
 
-        assertThat(spec.isSatisfiedBy(sampleBookInStock())).isTrue();
-        assertThat(spec.isSatisfiedBy(sampleElectronicsOutOfStock())).isFalse();
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("Maintainable"), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
 
-        Product nullStock = Product.builder().sku("X").name("Null Stock").category(ProductCategory.HOME).price(BigDecimal.TEN).build();
-        assertThat(spec.isSatisfiedBy(nullStock)).isFalse();
-        assertThat(spec.isSatisfiedBy(null)).isFalse();
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("book-001"), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
+
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("BOOK-001"), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001");
+
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("headphones"), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("ELEC-001");
+
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("nonexistent"), BY_NAME_ASC))
+                .isEmpty();
+
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword(null), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002", "ELEC-001");
+
+        assertThat(productRepository.findAll(ProductSpecification.containsKeyword("   "), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002", "ELEC-001");
     }
 
     @Test
-    void specificationCombinatorsComposeWithAndOrNotAndAlwaysTrue() {
-        Product book = sampleBookInStock();
-        Product electronics = sampleElectronicsOutOfStock();
+    void isInStockFiltersPositiveStockQuantityOnly() {
+        assertThat(productRepository.findAll(ProductSpecification.isInStock(), BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002");
+    }
 
-        Specification_DP<Product> booksInStock = new ProductCategorySpecification(ProductCategory.BOOKS)
-                .and(new ProductInStockSpecification());
-        assertThat(booksInStock.isSatisfiedBy(book)).isTrue();
-        assertThat(booksInStock.isSatisfiedBy(electronics)).isFalse();
+    @Test
+    void specificationCombinatorsComposeWithAndOrNotAndUnrestrictedSortedByName() {
+        Specification<Product> wirelessInStock = ProductSpecification.containsKeyword("wireless")
+                .and(ProductSpecification.isInStock());
+        assertThat(productRepository.findAll(wirelessInStock, BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("ACC-002");
 
-        Specification_DP<Product> booksOrElectronics = new ProductCategorySpecification(ProductCategory.BOOKS)
-                .or(new ProductCategorySpecification(ProductCategory.ELECTRONICS));
-        assertThat(booksOrElectronics.isSatisfiedBy(book)).isTrue();
-        assertThat(booksOrElectronics.isSatisfiedBy(electronics)).isTrue();
+        Specification<Product> booksOrElectronics = ProductSpecification.hasCategory(ProductCategory.BOOKS)
+                .or(ProductSpecification.hasCategory(ProductCategory.ELECTRONICS));
+        assertThat(productRepository.findAll(booksOrElectronics, BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ELEC-001");
 
-        Specification_DP<Product> notInStock = new ProductInStockSpecification().not();
-        assertThat(notInStock.isSatisfiedBy(book)).isFalse();
-        assertThat(notInStock.isSatisfiedBy(electronics)).isTrue();
+        Specification<Product> notInStock = Specification.not(ProductSpecification.isInStock());
+        assertThat(productRepository.findAll(notInStock, BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("ELEC-001");
 
-        Specification_DP<Product> alwaysTrue = Specification_DP.alwaysTrue();
-        assertThat(alwaysTrue.isSatisfiedBy(book)).isTrue();
-        assertThat(alwaysTrue.isSatisfiedBy(electronics)).isTrue();
+        Specification<Product> unrestricted = Specification.unrestricted();
+        assertThat(productRepository.findAll(unrestricted, BY_NAME_ASC))
+                .extracting(Product::getSku)
+                .containsExactly("BOOK-001", "ACC-002", "ELEC-001");
     }
 }

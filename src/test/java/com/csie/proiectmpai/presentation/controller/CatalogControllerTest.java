@@ -1,5 +1,6 @@
 package com.csie.proiectmpai.presentation.controller;
 
+import com.csie.proiectmpai.utils.Constants;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -7,7 +8,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
@@ -35,9 +38,9 @@ class CatalogControllerTest {
     void showCatalogWithoutFiltersReturnsAllSeededProducts() throws Exception {
         mockMvc.perform(get("/catalog"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("catalog"))
-                .andExpect(model().attribute("hasActiveFilter", false))
-                .andExpect(model().attribute("products", hasSize(10)))
+                .andExpect(view().name(Constants.VIEW_CATALOG))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("hasActiveFilter", is(false))))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("products", hasSize(10))))
                 .andExpect(content().string(containsString("Clean Code")));
     }
 
@@ -50,9 +53,9 @@ class CatalogControllerTest {
                         .param("keyword", "clean")
                         .param("inStock", "true"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("catalog"))
-                .andExpect(model().attribute("hasActiveFilter", true))
-                .andExpect(model().attribute("products", hasSize(1)))
+                .andExpect(view().name(Constants.VIEW_CATALOG))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("hasActiveFilter", is(true))))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("products", hasSize(1))))
                 .andExpect(content().string(containsString("Clean Code")));
     }
 
@@ -61,9 +64,9 @@ class CatalogControllerTest {
         mockMvc.perform(get("/catalog")
                         .param("keyword", "no-such-product"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("catalog"))
-                .andExpect(model().attribute("hasActiveFilter", true))
-                .andExpect(model().attribute("products", hasSize(0)))
+                .andExpect(view().name(Constants.VIEW_CATALOG))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("hasActiveFilter", is(true))))
+                .andExpect(model().attribute(Constants.MODEL_PAGE, hasProperty("products", hasSize(0))))
                 .andExpect(content().string(containsString("No products match your filters")));
     }
 }

@@ -5,9 +5,12 @@ import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.specification.*;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,10 +47,11 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductDto> getFilteredProductCatalog(CatalogFilterForm filter) {
-        final Specification_DP<Product> finalSpec = applySpecificationRules(filter);
+        final Specification<Product> finalSpec = applySpecificationRules(filter);
 
-        final List<ProductDto> filteredProducts = productRepository.findAllByOrderByNameAsc().stream()
-                .filter(finalSpec::isSatisfiedBy)
+        final List<ProductDto> filteredProducts = productRepository
+                .findAll(finalSpec, Sort.by(Sort.Direction.ASC, Constants.PRODUCT_FIELD_NAME))
+                .stream()
                 .map(mpaiShopMapper::toProductDto)
                 .collect(Collectors.toList());
 
@@ -55,8 +59,8 @@ public class ProductService {
         return filteredProducts;
     }
 
-    private static Specification_DP<Product> applySpecificationRules(CatalogFilterForm filter) {
-        Specification_DP<Product> specification = Specification_DP.alwaysTrue();
+    private static Specification<Product> applySpecificationRules(CatalogFilterForm filter) {
+        Specification<Product> specification = Specification.unrestricted();
         if (filter == null) {
             log.info("Filtering catalog with chosen filters: NONE (null filter)");
             return specification;
@@ -66,22 +70,23 @@ public class ProductService {
 
         if (filter.getCategory() != null) {
             chosenFilters.add("category=" + filter.getCategory());
-            specification = specification.and(new ProductCategorySpecification(filter.getCategory()));
+            specification = specification.and(ProductSpecification.hasCategory(filter.getCategory()));
         }
         if (filter.getMinPrice() != null || filter.getMaxPrice() != null) {
             chosenFilters.add("priceRange=[" + filter.getMinPrice() + ", " + filter.getMaxPrice() + "]");
-            specification = specification.and(new ProductPriceRangeSpecification(filter.getMinPrice(), filter.getMaxPrice()));
+            specification = specification.and(ProductSpecification.hasPriceBetween(filter.getMinPrice(), filter.getMaxPrice()));
         }
         if (filter.getKeyword() != null && !filter.getKeyword().isBlank()) {
             chosenFilters.add("keyword='" + filter.getKeyword().trim() + "'");
-            specification = specification.and(new ProductKeywordSpecification(filter.getKeyword()));
+            specification = specification.and(ProductSpecification.containsKeyword(filter.getKeyword()));
         }
         if (filter.isInStock()) {
             chosenFilters.add("inStock=true");
-            specification = specification.and(new ProductInStockSpecification());
+            specification = specification.and(ProductSpecification.isInStock());
         }
 
-        log.info("Filtering catalog with chosen filters: {}", chosenFilters.isEmpty() ? "NONE" : String.join(", ", chosenFilters));
+        log.info("Filtering catalog with chosen filters: {}",
+                chosenFilters.isEmpty() ? "NONE" : String.join(", ", chosenFilters));
         return specification;
     }
 

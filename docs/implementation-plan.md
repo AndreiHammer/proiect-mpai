@@ -15,6 +15,9 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
   - Domain value validation (e.g., non-negative price/stock) is enforced via Bean Validation (`@DecimalMin`, `@Min`, `@NotBlank`, etc.) on DTOs/forms.
 - **Incremental Vertical-Slice Workflow (Human-in-the-loop):**
   - Instead of creating every entity, enum, and DTO upfront, each functional flow (Catalog, Cart & Promotions, Checkout & Orders, Admin) is implemented end-to-end as a vertical slice: only the entities, enums, DTOs, mapper methods, repositories, design patterns, services, controllers (`presentation.controller`, plus optional lightweight REST endpoints in `api` for quick testing), UI views, and tests needed for that slice are built and verified before moving on.
+- **Spring Data JPA `Specification<T>` for Catalog Filtering:**
+  - Catalog filtering uses **Spring Data JPA `Specification<Product>`** (`model.specification.ProductSpecification`) together with `JpaSpecificationExecutor<Product>` on `ProductRepository` instead of a custom in-memory `Specification_DP<T>` stream filter.
+  - **Rationale:** Pushes predicate evaluation and sorting (`WHERE ... ORDER BY name ASC`) directly to the database via JPA Criteria SQL queries rather than loading the entire `products` table into memory and filtering in Java streams — improving performance and scalability while still preserving the Specification design pattern (`and`, `or`, `not`, `unrestricted`) and providing production-ready `Sort`/`Pageable` support.
 
 ---
 
@@ -22,7 +25,7 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 
 | # | Pattern | Category | Package / Location | Concrete Role in the Application |
 |---|---|---|---|---|
-| 1 | **Specification** | **Mandatory** | `model.specification` (`Specification_DP<T>`) | Composable catalog filtering (`and`/`or`/`not`: category, price range, keyword, in-stock) + promotion eligibility evaluation on cart/products |
+| 1 | **Specification** | **Mandatory** | `model.specification` (`ProductSpecification` via Spring Data JPA `Specification<T>` + `JpaSpecificationExecutor`) | Composable DB-level catalog filtering (`and`/`or`/`not`: category, price range, keyword, in-stock) + promotion eligibility evaluation on cart/products |
 | 2 | **Builder** | Creational | `model.entity`, `model.dto`, `service.MpaiShopMapper` | Fluent construction of complex objects (`Product`, `CustomerOrder`, `CartSummaryDto`, etc.) and Entity ↔ DTO mapping via Lombok `@Builder` |
 | 3 | **Factory Method** | Creational | `service.promotion.factory` | Instantiating the concrete promotion decorator (`Percentage`, `BuyTwoGetOne`, `Threshold`) based on the `Promotion` entity stored in DB |
 | 4 | **Decorator** | Structural | `service.promotion` | Combining / stacking multiple active promotions over base cart pricing (`BaseCartPricing`), producing a detailed discount breakdown |
@@ -61,14 +64,12 @@ com.csie.proiectmpai
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Phase 3]
 │   │   └── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Phase 4]
-│   └── specification              # [Mandatory] Specification_DP<T> (and/or/not/alwaysTrue)
-│       ├── Specification_DP.java, ProductCategorySpecification.java,                # [Done]
-│       │   ProductPriceRangeSpecification.java, ProductKeywordSpecification.java,
-│       │   ProductInStockSpecification.java
+│   └── specification              # [Mandatory] Spring Data JPA Specification<T> + promotion eligibility specs
+│       ├── ProductSpecification.java                                                # [Done] DB-level Specification<Product> factory methods
 │       └── PromotionActiveSpecification.java, CartMinSubtotalSpecification.java,    # [Phase 3]
 │           CartContainsCategorySpecification.java
 ├── repository                     # Data access layer (Spring Data JPA)
-│   ├── ProductRepository.java     # [Done]
+│   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product>
 │   ├── PromotionRepository.java   # [Phase 3]
 │   ├── CartItemRepository.java    # [Phase 3]
 │   ├── CustomerOrderRepository.java # [Phase 4]
@@ -184,9 +185,9 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 - [x] **Phase 1 — Infrastructure, Spring Profiles (H2 / PostgreSQL), Liquibase & Docker Compose** *(Completed)*
 - [x] **Phase 2 — Vertical Slice 1: Catalog Flow (`Specification` + `Builder`, without Admin)** *(Completed)*
   - `BaseEntity`, `AuditAware`, `Product`, `ProductCategory` (`BOOKS`, `ELECTRONICS`, `HOME`, `ACCESSORIES`), Liquibase schema aligned with `BaseEntity` audit columns.
-  - `ProductDto`, `CatalogFilterForm`, `MpaiShopMapper` (`Builder`), `ProductRepository`, `model.specification` (`Specification_DP<T>` + 4 product specifications), `ProductService` (with SLF4J transaction & filter logging).
+  - `ProductDto`, `CatalogFilterForm`, `MpaiShopMapper` (`Builder`), `ProductRepository` (with `JpaSpecificationExecutor<Product>`), `model.specification.ProductSpecification` (Spring Data JPA `Specification<Product>` factory methods), `ProductService` (with SLF4J transaction & filter logging).
   - `CatalogController` (`GET /`, `GET /catalog`), `ProductRestController` (`/api/mpai/shop/products/**`), `fragments/layout.html`, `catalog.html`, `styles.css`.
-  - Tests: `SpecificationTest`, `BuilderMappingTest`, `ProductRepositoryTest` (isolated `@DataJpaTest`), `ProductServiceTest`, `CatalogControllerTest`, `ProiectMpaiApplicationTests`.
+  - Tests: `SpecificationTest` (isolated `@DataJpaTest` verifying SQL Criteria predicates), `BuilderMappingTest`, `ProductRepositoryTest` (isolated `@DataJpaTest`), `ProductServiceTest`, `CatalogControllerTest`, `ProiectMpaiApplicationTests`.
 - [ ] **Phase 3 — Vertical Slice 2: Cart & Configurable Promotions Engine (`Specification` + `Factory Method` + `Decorator`)** *(Next)*
   - Entities & enum: `Promotion`, `CartItem`, `PromotionType`.
   - DTOs & mapper methods: `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown` + `MpaiShopMapper` additions.
@@ -211,7 +212,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 ## 7. Verification Plan
 
 ### Unit & Slice Tests (per pattern and layer)
-1. `SpecificationTest` — `and`/`or`/`not`/`alwaysTrue` composition for products and (in Phase 3) promotion eligibility rules.
+1. `SpecificationTest` — isolated `@DataJpaTest` verifying Spring Data JPA `Specification<Product>` SQL predicates (`hasCategory`, `hasPriceBetween`, `containsKeyword`, `isInStock`) and `and`/`or`/`not`/`unrestricted` composition on H2, plus (in Phase 3) promotion eligibility rules.
 2. `BuilderMappingTest` — fluent `@Builder` construction and Entity ↔ DTO mapping in `MpaiShopMapper`.
 3. Isolated `@DataJpaTest` repository tests (e.g., `ProductRepositoryTest`) — custom queries and `BaseEntity` JPA auditing on an isolated embedded H2 database.
 4. Service unit tests with Mockito (`ProductServiceTest`, etc.) — business rules, filtering, and exception handling.
