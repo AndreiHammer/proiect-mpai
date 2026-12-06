@@ -14,9 +14,22 @@
             <a th:href="@{/catalog}"
                th:classappend="${activePage == 'catalog'} ? ' active' : ''"
                class="nav-link">Catalog</a>
+            <a th:href="@{/cart}"
+               th:classappend="${activePage == 'cart'} ? ' active' : ''"
+               class="nav-link">
+                Cart
+                <span th:if="${cartCount != null and cartCount > 0}"
+                      class="nav-badge"
+                      th:text="${cartCount}">0</span>
+            </a>
         </nav>
     </div>
 </header>
+
+<div th:fragment="flash" class="flash-container">
+    <div th:if="${successMessage != null}" class="alert alert-success" role="status" th:text="${successMessage}">Success</div>
+    <div th:if="${errorMessage != null}" class="alert alert-error" role="alert" th:text="${errorMessage}">Error</div>
+</div>
 
 <footer th:fragment="footer" class="site-footer">
     <div class="container">

@@ -7,8 +7,14 @@ public final class Constants {
 
     // View & Model attributes
     public static final String VIEW_CATALOG = "catalog";
+    public static final String VIEW_CART = "cart";
     public static final String MODEL_PAGE = "page";
     public static final String MODEL_FILTER = "filter";
+    public static final String MODEL_CART = "cart";
+    public static final String MODEL_CART_COUNT = "cartCount";
+    public static final String MODEL_ACTIVE_PROMOTIONS = "activePromotions";
+    public static final String FLASH_SUCCESS = "successMessage";
+    public static final String FLASH_ERROR = "errorMessage";
 
     // Product entity field names (JPA Criteria / Sort)
     public static final String PRODUCT_FIELD_CATEGORY = "category";
@@ -17,4 +23,9 @@ public final class Constants {
     public static final String PRODUCT_FIELD_DESCRIPTION = "description";
     public static final String PRODUCT_FIELD_SKU = "sku";
     public static final String PRODUCT_FIELD_STOCK_QUANTITY = "stockQuantity";
+
+    public static final String PROMOTION_FIELD_ACTIVE = "active";
+    public static final String PROMOTION_FIELD_TARGET_CATEGORY = "targetCategory";
+    public static final String PROMOTION_FIELD_MIN_ORDER_AMOUNT = "minOrderAmount";
+    public static final String PROMOTION_FIELD_PRIORITY = "priority";
 }

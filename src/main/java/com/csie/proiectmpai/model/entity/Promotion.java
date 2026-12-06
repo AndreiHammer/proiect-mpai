@@ -1,0 +1,69 @@
+package com.csie.proiectmpai.model.entity;
+
+import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.enumtype.PromotionType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "promotions")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@ToString(callSuper = true)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true, callSuper = false)
+public class Promotion extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @EqualsAndHashCode.Include
+    private Long id;
+
+    @Column(name = "name", nullable = false, length = 150)
+    private String name;
+
+    @Column(name = "description", length = 500)
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false, length = 50)
+    private PromotionType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_category", length = 50)
+    private ProductCategory targetCategory;
+
+    @Column(name = "discount_value", precision = 12, scale = 2)
+    private BigDecimal discountValue;
+
+    @Column(name = "min_order_amount", precision = 12, scale = 2)
+    private BigDecimal minOrderAmount;
+
+    @Column(name = "priority", nullable = false)
+    private Integer priority;
+
+    @Builder.Default
+    @Column(name = "is_bundle_promotion", nullable = false)
+    private boolean bundlePromotion = true;
+
+    @Builder.Default
+    @Column(name = "active", nullable = false)
+    private boolean active = true;
+}

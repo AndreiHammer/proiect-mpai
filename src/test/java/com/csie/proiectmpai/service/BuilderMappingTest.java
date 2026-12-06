@@ -1,8 +1,14 @@
 package com.csie.proiectmpai.service;
 
+import com.csie.proiectmpai.model.dto.CartItemDto;
+import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.ProductDto;
+import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.enumtype.PromotionType;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -72,5 +78,90 @@ class BuilderMappingTest {
         assertThat(dto.getId()).isNull();
         assertThat(dto.getDescription()).isNull();
         assertThat(dto.getProductCategory()).isEqualTo(ProductCategory.HOME);
+    }
+
+    @Test
+    void mapperMapsCartItemToCartItemDtoAndPricingLineItemWithLineTotal() {
+        Product book = Product.builder()
+                .id(1L)
+                .sku("BOOK-001")
+                .name("Clean Code")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("100.00"))
+                .stockQuantity(15)
+                .build();
+
+        CartItem cartItem = CartItem.builder()
+                .id(7L)
+                .product(book)
+                .quantity(3)
+                .build();
+
+        CartItemDto itemDto = mapper.toCartItemDto(cartItem);
+        assertThat(itemDto.getId()).isEqualTo(7L);
+        assertThat(itemDto.getProductId()).isEqualTo(1L);
+        assertThat(itemDto.getProductSku()).isEqualTo("BOOK-001");
+        assertThat(itemDto.getProductName()).isEqualTo("Clean Code");
+        assertThat(itemDto.getProductCategory()).isEqualTo(ProductCategory.BOOKS);
+        assertThat(itemDto.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(itemDto.getQuantity()).isEqualTo(3);
+        assertThat(itemDto.getAvailableStock()).isEqualTo(15);
+        assertThat(itemDto.getLineTotal()).isEqualByComparingTo("300.00");
+
+        PricingLineItem lineItem = mapper.toPricingLineItem(cartItem);
+        assertThat(lineItem.getProductId()).isEqualTo(1L);
+        assertThat(lineItem.getProductName()).isEqualTo("Clean Code");
+        assertThat(lineItem.getCategory()).isEqualTo(ProductCategory.BOOKS);
+        assertThat(lineItem.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(lineItem.getQuantity()).isEqualTo(3);
+        assertThat(lineItem.getLineTotal()).isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    void mapperReturnsZeroLineTotalWhenPriceOrQuantityIsNull() {
+        Product noPrice = Product.builder()
+                .id(2L)
+                .sku("SKU-2")
+                .name("No Price")
+                .category(ProductCategory.HOME)
+                .price(null)
+                .stockQuantity(1)
+                .build();
+
+        CartItem item = CartItem.builder()
+                .id(8L)
+                .product(noPrice)
+                .quantity(null)
+                .build();
+
+        CartItemDto dto = mapper.toCartItemDto(item);
+        assertThat(dto.getLineTotal()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void mapperMapsPromotionToDto() {
+        Promotion promo = Promotion.builder()
+                .id(3L)
+                .name("50 RON Off")
+                .description("Cart >= 300")
+                .type(PromotionType.THRESHOLD)
+                .targetCategory(null)
+                .discountValue(new BigDecimal("50.00"))
+                .minOrderAmount(new BigDecimal("300.00"))
+                .priority(3)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        PromotionDto dto = mapper.toPromotionDto(promo);
+        assertThat(dto.getId()).isEqualTo(3L);
+        assertThat(dto.getName()).isEqualTo("50 RON Off");
+        assertThat(dto.getType()).isEqualTo(PromotionType.THRESHOLD);
+        assertThat(dto.getTargetCategory()).isNull();
+        assertThat(dto.getDiscountValue()).isEqualByComparingTo("50.00");
+        assertThat(dto.getMinOrderAmount()).isEqualByComparingTo("300.00");
+        assertThat(dto.getPriority()).isEqualTo(3);
+        assertThat(dto.isBundlePromotion()).isTrue();
+        assertThat(dto.isActive()).isTrue();
     }
 }

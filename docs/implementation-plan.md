@@ -15,9 +15,9 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
   - Domain value validation (e.g., non-negative price/stock) is enforced via Bean Validation (`@DecimalMin`, `@Min`, `@NotBlank`, etc.) on DTOs/forms.
 - **Incremental Vertical-Slice Workflow (Human-in-the-loop):**
   - Instead of creating every entity, enum, and DTO upfront, each functional flow (Catalog, Cart & Promotions, Checkout & Orders, Admin) is implemented end-to-end as a vertical slice: only the entities, enums, DTOs, mapper methods, repositories, design patterns, services, controllers (`presentation.controller`, plus optional lightweight REST endpoints in `api` for quick testing), UI views, and tests needed for that slice are built and verified before moving on.
-- **Spring Data JPA `Specification<T>` for Catalog Filtering:**
-  - Catalog filtering uses **Spring Data JPA `Specification<Product>`** (`model.specification.ProductSpecification`) together with `JpaSpecificationExecutor<Product>` on `ProductRepository` instead of a custom in-memory `Specification_DP<T>` stream filter.
-  - **Rationale:** Pushes predicate evaluation and sorting (`WHERE ... ORDER BY name ASC`) directly to the database via JPA Criteria SQL queries rather than loading the entire `products` table into memory and filtering in Java streams — improving performance and scalability while still preserving the Specification design pattern (`and`, `or`, `not`, `unrestricted`) and providing production-ready `Sort`/`Pageable` support.
+- **Spring Data JPA `Specification<T>` for Catalog & Promotion Filtering:**
+  - Both catalog filtering (`model.specification.ProductSpecification` + `JpaSpecificationExecutor<Product>` on `ProductRepository`) and promotion eligibility filtering (`model.specification.PromotionSpecification` + `JpaSpecificationExecutor<Promotion>` on `PromotionRepository`) use **Spring Data JPA `Specification<T>`** instead of custom in-memory `Specification_DP<T>` stream filters.
+  - **Rationale:** Pushes predicate evaluation and sorting (`WHERE ... ORDER BY ... ASC`) directly to the database via JPA Criteria SQL queries rather than loading entire tables into memory and filtering in Java streams — improving performance and scalability while still preserving the Specification design pattern (`and`, `or`, `not`, `unrestricted`) and providing production-ready `Sort`/`Pageable` support.
 
 ---
 
@@ -25,7 +25,7 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 
 | # | Pattern | Category | Package / Location | Concrete Role in the Application |
 |---|---|---|---|---|
-| 1 | **Specification** | **Mandatory** | `model.specification` (`ProductSpecification` via Spring Data JPA `Specification<T>` + `JpaSpecificationExecutor`) | Composable DB-level catalog filtering (`and`/`or`/`not`: category, price range, keyword, in-stock) + promotion eligibility evaluation on cart/products |
+| 1 | **Specification** | **Mandatory** | `model.specification` (`ProductSpecification` & `PromotionSpecification` via Spring Data JPA `Specification<T>` + `JpaSpecificationExecutor`) | Composable DB-level catalog filtering (`and`/`or`/`not`: category, price range, keyword, in-stock) + DB-level promotion eligibility filtering (`isActive`, `appliesToCategories`, `eligibleForSubtotal`) |
 | 2 | **Builder** | Creational | `model.entity`, `model.dto`, `service.MpaiShopMapper` | Fluent construction of complex objects (`Product`, `CustomerOrder`, `CartSummaryDto`, etc.) and Entity ↔ DTO mapping via Lombok `@Builder` |
 | 3 | **Factory Method** | Creational | `service.promotion.factory` | Instantiating the concrete promotion decorator (`Percentage`, `BuyTwoGetOne`, `Threshold`) based on the `Promotion` entity stored in DB |
 | 4 | **Decorator** | Structural | `service.promotion` | Combining / stacking multiple active promotions over base cart pricing (`BaseCartPricing`), producing a detailed discount breakdown |
@@ -42,45 +42,46 @@ com.csie.proiectmpai
 ├── audit                          # JPA Auditing configuration
 │   └── AuditAware.java            # [Done] Provides current auditor ("MPAI_DB_AUDITOR")
 ├── api                            # Optional lightweight REST endpoints for rapid testing
-│   └── ProductRestController.java # [Done] /api/mpai/shop/products endpoints
+│   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
+│   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE)
+│   └── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
 ├── model                          # Domain layer (Java classes + enums only, NO records)
 │   ├── entity                     # JPA entities extending BaseEntity (NO @Data)
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
 │   │   ├── Product.java           # [Done]
-│   │   ├── Promotion.java         # [Phase 3]
-│   │   ├── CartItem.java          # [Phase 3]
+│   │   ├── Promotion.java         # [Done]
+│   │   ├── CartItem.java          # [Done]
 │   │   ├── CustomerOrder.java     # [Phase 4]
 │   │   ├── OrderItem.java         # [Phase 4]
 │   │   └── AuditEvent.java        # [Phase 4]
 │   ├── dto                        # DTOs & form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
-│   │   ├── ProductDto.java, CatalogFilterForm.java                                  # [Done]
-│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Phase 3]
+│   │   ├── ProductDto.java, CatalogFilterForm.java, CatalogPageDto.java             # [Done]
+│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done]
 │   │   │   AppliedDiscountDto.java, PricingLineItem.java, PricingContext.java,
-│   │   │   PricingBreakdown.java
+│   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
 │   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Phase 4]
 │   │   │   OrderEvent.java
 │   │   └── ProductForm.java, PromotionForm.java                                     # [Phase 5]
 │   ├── enumtype                   # Domain enums
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
-│   │   ├── PromotionType.java     # [Phase 3]
+│   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
 │   │   └── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Phase 4]
-│   └── specification              # [Mandatory] Spring Data JPA Specification<T> + promotion eligibility specs
+│   └── specification              # [Mandatory] Spring Data JPA Specification<T> factory classes
 │       ├── ProductSpecification.java                                                # [Done] DB-level Specification<Product> factory methods
-│       └── PromotionActiveSpecification.java, CartMinSubtotalSpecification.java,    # [Phase 3]
-│           CartContainsCategorySpecification.java
+│       └── PromotionSpecification.java                                              # [Done] DB-level Specification<Promotion> factory methods
 ├── repository                     # Data access layer (Spring Data JPA)
 │   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product>
-│   ├── PromotionRepository.java   # [Phase 3]
-│   ├── CartItemRepository.java    # [Phase 3]
+│   ├── PromotionRepository.java   # [Done] Extends JpaRepository + JpaSpecificationExecutor<Promotion>
+│   ├── CartItemRepository.java    # [Done] findByProductId, @EntityGraph findAllByOrderByIdAsc, getTotalQuantity
 │   ├── CustomerOrderRepository.java # [Phase 4]
 │   └── AuditEventRepository.java  # [Phase 4]
 ├── service                        # Business logic & design patterns
-│   ├── MpaiShopMapper.java        # [Done for Catalog] Entity ↔ DTO mapping using @Builder
+│   ├── MpaiShopMapper.java        # [Done for Catalog & Cart] Entity ↔ DTO mapping using @Builder
 │   ├── ProductService.java        # [Done for Catalog] Catalog listing, lookup & specification filtering
-│   ├── promotion                  # [Phase 3 - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
-│   │   └── factory                # [Phase 3 - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
-│   ├── PromotionService.java      # [Phase 3]
-│   ├── CartService.java           # [Phase 3]
+│   ├── promotion                  # [Done - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
+│   │   └── factory                # [Done - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
+│   ├── PromotionService.java      # [Done] JPA Specification + Factory Method + Decorator pricing & SLF4J logging
+│   ├── CartService.java           # [Done] Cart CRUD, stock validation, summary calculation & SLF4J logging
 │   ├── state                      # [Phase 4 - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
 │   ├── observer                   # [Phase 4 - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
 │   ├── CheckoutFacade.java        # [Phase 4 - Structural] Facade (transactional order placement)
@@ -89,18 +90,18 @@ com.csie.proiectmpai
 │   └── DemoOrderSeeder.java       # [Phase 4]
 └── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
     ├── controller
-    │   ├── CatalogController.java # [Done] GET /, GET /catalog
-    │   ├── CartController.java    # [Phase 3]
+    │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
+    │   ├── CartController.java    # [Done] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear
     │   ├── OrderController.java   # [Phase 4]
     │   └── AdminController.java   # [Phase 5]
     └── advice                     # [Phase 5] GlobalModelAttributes, GlobalExceptionHandler
 ```
 
 ### Web UI (`src/main/resources`)
-- `templates/fragments/layout.html` — **[Done for Catalog]** shared head, navbar, footer *(will expand with Cart / Orders / Admin links, cart badge, and flash messages in Phases 3–5)*.
-- `templates/catalog.html` — **[Done for Catalog]** composable filter form (`CatalogFilterForm`), product grid, stock/category badges *(will add "Add to Cart" and active promotion badges in Phase 3)*.
-- `static/css/styles.css` — **[Done for Catalog]** clean, responsive, 100% offline stylesheet.
-- `templates/cart.html` — **[Phase 3]** interactive cart, live stacked `Decorator` promotion breakdown *(checkout form added in Phase 4)*.
+- `templates/fragments/layout.html` — **[Done for Catalog & Cart]** shared head, navbar with Cart count badge, flash alerts fragment, footer *(will expand with Orders / Admin links in Phases 4–5)*.
+- `templates/catalog.html` — **[Done for Catalog & Cart]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
+- `static/css/styles.css` — **[Done for Catalog & Cart]** clean, responsive, 100% offline stylesheet.
+- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear) and live stacked `Decorator` promotion breakdown *(checkout form added in Phase 4)*.
 - `templates/orders.html` & `templates/order-detail.html` — **[Phase 4]** order list + dynamic actions permitted by `State`.
 - `templates/admin/products.html`, `admin/promotions.html` & `admin/audit.html` — **[Phase 5]** product management, configurable promotions, and audit/low-stock event log.
 
@@ -121,18 +122,19 @@ Each promotion configured in DB / Admin contains:
 
 ### B. Pattern Collaboration During Cart Pricing
 ```text
-Active promotions from DB (sorted ascending by priority)
+PricingContext (cart items, categories, initial subtotal)
         │
-        ▼  1. Specification (Mandatory)
-Filter eligibility against PricingContext
-(PromotionActiveSpecification AND Category/MinSubtotal Specifications)
+        ▼  1. Specification (Mandatory — Spring Data JPA)
+PromotionRepository.findAll(spec, Sort.by("priority").ascending())
+using PromotionSpecification: isActive AND appliesToCategories AND eligibleForSubtotal
         │
         ▼  2. Factory Method (Creational)
 PromotionFactoryProvider → selects factory by PromotionType
 and creates the concrete decorator
         │
         ▼  3. Decorator (Structural)
-Successive wrapping over BaseCartPricing:
+Successive wrapping over BaseCartPricing (respecting isBundlePromotion priority rule;
+runtime checks: runningTotal >= minOrderAmount in Threshold, qty >= 3 in BuyTwoGetOne):
 ThresholdDecorator( PercentageDecorator( BuyTwoGetOneDecorator( BaseCartPricing ) ) )
         │
         ▼
@@ -188,14 +190,14 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - `ProductDto`, `CatalogFilterForm`, `MpaiShopMapper` (`Builder`), `ProductRepository` (with `JpaSpecificationExecutor<Product>`), `model.specification.ProductSpecification` (Spring Data JPA `Specification<Product>` factory methods), `ProductService` (with SLF4J transaction & filter logging).
   - `CatalogController` (`GET /`, `GET /catalog`), `ProductRestController` (`/api/mpai/shop/products/**`), `fragments/layout.html`, `catalog.html`, `styles.css`.
   - Tests: `SpecificationTest` (isolated `@DataJpaTest` verifying SQL Criteria predicates), `BuilderMappingTest`, `ProductRepositoryTest` (isolated `@DataJpaTest`), `ProductServiceTest`, `CatalogControllerTest`, `ProiectMpaiApplicationTests`.
-- [ ] **Phase 3 — Vertical Slice 2: Cart & Configurable Promotions Engine (`Specification` + `Factory Method` + `Decorator`)** *(Next)*
+- [x] **Phase 3 — Vertical Slice 2: Cart & Configurable Promotions Engine (`Specification` + `Factory Method` + `Decorator`)** *(Completed)*
   - Entities & enum: `Promotion`, `CartItem`, `PromotionType`.
-  - DTOs & mapper methods: `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown` + `MpaiShopMapper` additions.
-  - Repositories: `PromotionRepository`, `CartItemRepository`.
-  - Patterns & services: promotion eligibility specifications in `model.specification` (`PromotionActiveSpecification`, `CartMinSubtotalSpecification`, `CartContainsCategorySpecification`), `service.promotion.factory` (`Factory Method`), `service.promotion` (`Decorator` with `isBundlePromotion` priority rule), `PromotionService`, `CartService`.
-  - Presentation & UI: `CartController` (`/cart`, `/cart/add`, `/cart/update`, `/cart/remove`, `/cart/clear`), `cart.html` with live discount breakdown, "Add to Cart" & promotion badges on `catalog.html`, navbar cart badge.
-  - Tests: `PromotionDecoratorAndFactoryTest`, promotion specification tests, `CartItemRepositoryTest` / `PromotionRepositoryTest`, `CartServiceTest`, `CartControllerTest`.
-- [ ] **Phase 4 — Vertical Slice 3: Checkout, Orders & Audit (`Facade` + `State` + `Observer`)**
+  - DTOs & mapper methods: `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown`, `AddToCartRequestDto`, `UpdateCartItemRequestDto` + `MpaiShopMapper` additions (`toCartItemDto`, `toPricingLineItem`, `toPromotionDto`).
+  - Repositories: `PromotionRepository` (with `JpaSpecificationExecutor<Promotion>`), `CartItemRepository` (with `@EntityGraph` and `getTotalQuantity`).
+  - Patterns & services: `model.specification.PromotionSpecification` (Spring Data JPA `Specification<Promotion>`), `service.promotion.factory` (`Factory Method`), `service.promotion` (`Decorator` with `isBundlePromotion` priority rule), `PromotionService`, `CartService` (both with SLF4J logging).
+  - Presentation & UI: `CartController` (`/cart`, `/cart/add`, `/cart/update`, `/cart/remove`, `/cart/clear`), `CartRestController` (`/api/mpai/shop/cart/**`), `PromotionRestController` (`/api/mpai/shop/promotions/**`), `cart.html` with live discount breakdown, "Add to Cart" & active promotion badges on `catalog.html`, navbar cart badge & flash alerts.
+  - Tests: `SpecificationTest` (promotion JPA specs), `BuilderMappingTest` (cart & promotion mapping), `PromotionDecoratorAndFactoryTest`, `PromotionAndCartRepositoryTest`, `CartServiceTest`, `CartControllerTest` (MVC + REST).
+- [ ] **Phase 4 — Vertical Slice 3: Checkout, Orders & Audit (`Facade` + `State` + `Observer`)** *(Next)*
   - Entities & enums: `CustomerOrder`, `OrderItem`, `AuditEvent`, `OrderStatus`, `OrderAction`, `AuditEventType`.
   - DTOs & mapper methods: `OrderDto`, `OrderItemDto`, `AuditEventDto`, `CheckoutForm`, `OrderEvent` + `MpaiShopMapper` additions.
   - Repositories: `CustomerOrderRepository`, `AuditEventRepository`.
@@ -212,7 +214,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 ## 7. Verification Plan
 
 ### Unit & Slice Tests (per pattern and layer)
-1. `SpecificationTest` — isolated `@DataJpaTest` verifying Spring Data JPA `Specification<Product>` SQL predicates (`hasCategory`, `hasPriceBetween`, `containsKeyword`, `isInStock`) and `and`/`or`/`not`/`unrestricted` composition on H2, plus (in Phase 3) promotion eligibility rules.
+1. `SpecificationTest` — isolated `@DataJpaTest` verifying Spring Data JPA `Specification<Product>` SQL predicates (`hasCategory`, `hasPriceBetween`, `containsKeyword`, `isInStock`) and `Specification<Promotion>` SQL predicates (`isActive`, `appliesToCategories`, `eligibleForSubtotal`) plus `and`/`or`/`not`/`unrestricted` composition on H2.
 2. `BuilderMappingTest` — fluent `@Builder` construction and Entity ↔ DTO mapping in `MpaiShopMapper`.
 3. Isolated `@DataJpaTest` repository tests (e.g., `ProductRepositoryTest`) — custom queries and `BaseEntity` JPA auditing on an isolated embedded H2 database.
 4. Service unit tests with Mockito (`ProductServiceTest`, etc.) — business rules, filtering, and exception handling.

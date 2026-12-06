@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Shopping Cart')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('cart')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <section class="page-header">
+        <div>
+            <h1>Shopping Cart</h1>
+            <p class="subtitle">Review your items and see live stacked promotion discounts.</p>
+        </div>
+    </section>
+
+    <section th:if="${#lists.isEmpty(cart.items)}" class="card empty-state">
+        <h2>Your cart is empty</h2>
+        <p>Browse the catalog to add products and unlock active promotions.</p>
+        <a th:href="@{/catalog}" class="btn btn-primary">Browse Catalog</a>
+    </section>
+
+    <section th:unless="${#lists.isEmpty(cart.items)}" class="cart-layout">
+        <div class="card cart-items-card">
+            <h2>Items (<span th:text="${cart.totalQuantity}">0</span>)</h2>
+
+            <div class="table-wrapper">
+                <table class="cart-table">
+                    <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Unit Price</th>
+                        <th>Quantity</th>
+                        <th>Line Total</th>
+                        <th>Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="item : ${cart.items}">
+                        <td>
+                            <div class="cart-product-name" th:text="${item.productName}">Product Name</div>
+                            <div class="cart-product-meta">
+                                <span class="badge badge-category" th:text="${item.productCategory}">CATEGORY</span>
+                                <span class="sku" th:text="${item.productSku}">SKU-001</span>
+                            </div>
+                        </td>
+                        <td th:text="${#numbers.formatDecimal(item.unitPrice, 1, 2) + ' RON'}">0.00 RON</td>
+                        <td>
+                            <form th:action="@{/cart/update}" method="post" class="inline-qty-form">
+                                <input type="hidden" name="cartItemId" th:value="${item.id}">
+                                <input type="number"
+                                       name="quantity"
+                                       th:value="${item.quantity}"
+                                       min="0"
+                                       th:max="${item.availableStock}"
+                                       aria-label="Item quantity"
+                                       class="qty-input">
+                                <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+                            </form>
+                        </td>
+                        <td class="cart-line-total"
+                            th:text="${#numbers.formatDecimal(item.lineTotal, 1, 2) + ' RON'}">0.00 RON</td>
+                        <td>
+                            <form th:action="@{/cart/remove}" method="post">
+                                <input type="hidden" name="cartItemId" th:value="${item.id}">
+                                <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="cart-actions-bar">
+                <a th:href="@{/catalog}" class="btn btn-secondary">Continue Shopping</a>
+                <form th:action="@{/cart/clear}" method="post">
+                    <button type="submit" class="btn btn-danger">Clear Cart</button>
+                </form>
+            </div>
+        </div>
+
+        <aside class="cart-sidebar">
+            <div class="card summary-card">
+                <h2>Order Summary</h2>
+
+                <div class="summary-row">
+                    <span>Subtotal</span>
+                    <strong th:text="${#numbers.formatDecimal(cart.subtotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                </div>
+
+                <div class="discounts-section">
+                    <h3>Applied Promotions</h3>
+                    <p th:if="${#lists.isEmpty(cart.appliedDiscounts)}" class="no-discounts">
+                        No promotions currently apply to your cart.
+                    </p>
+                    <ul th:unless="${#lists.isEmpty(cart.appliedDiscounts)}" class="discount-list">
+                        <li th:each="discount : ${cart.appliedDiscounts}" class="discount-item">
+                            <div>
+                                <div class="discount-name" th:text="${discount.promotionName}">Promotion</div>
+                                <div class="discount-type" th:text="${discount.promotionType.displayName}">Type</div>
+                            </div>
+                            <span class="discount-amount"
+                                  th:text="${'-' + #numbers.formatDecimal(discount.discountAmount, 1, 2) + ' RON'}">
+                                -0.00 RON
+                            </span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="summary-row summary-discount">
+                    <span>Total Discount</span>
+                    <strong th:text="${'-' + #numbers.formatDecimal(cart.totalDiscount, 1, 2) + ' RON'}">-0.00 RON</strong>
+                </div>
+
+                <div class="summary-row summary-total">
+                    <span>Final Total</span>
+                    <strong th:text="${#numbers.formatDecimal(cart.finalTotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                </div>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(activePromotions)}" class="card promo-hints-card">
+                <h3>Available Active Promotions</h3>
+                <ul class="promo-hint-list">
+                    <li th:each="promo : ${activePromotions}">
+                        <strong th:text="${promo.name}">Promo</strong>:
+                        <span th:text="${promo.description}">Description</span>
+                    </li>
+                </ul>
+            </div>
+        </aside>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

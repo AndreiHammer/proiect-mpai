@@ -5,10 +5,31 @@
 <header th:replace="~{fragments/layout :: navbar('catalog')}"></header>
 
 <main class="container main-content">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
     <section class="page-header">
         <div>
             <h1>Product Catalog</h1>
             <p class="subtitle">Browse available products and filter by category, price range, keyword, or stock.</p>
+        </div>
+    </section>
+
+    <section th:if="${!#lists.isEmpty(page.activePromotions)}" class="card promo-banner">
+        <div class="promo-banner-header">
+            <h2>Active Promotions</h2>
+            <a th:href="@{/cart}" class="promo-cart-link">View Cart &amp; Discounts</a>
+        </div>
+        <div class="promo-list">
+            <div th:each="promo : ${page.activePromotions}" class="promo-pill">
+                <div class="promo-pill-top">
+                    <strong th:text="${promo.name}">Promotion</strong>
+                    <span class="badge badge-category" th:text="${promo.type.displayName}">Type</span>
+                    <span class="badge"
+                          th:classappend="${promo.bundlePromotion} ? ' badge-in-stock' : ' badge-exclusive'"
+                          th:text="${promo.bundlePromotion ? 'Stackable' : 'Exclusive'}">Stackable</span>
+                </div>
+                <p class="promo-desc" th:text="${promo.description}">Promotion description</p>
+            </div>
         </div>
     </section>
 
@@ -105,6 +126,24 @@
                 <span th:unless="${product.stockQuantity != null and product.stockQuantity > 0}"
                       class="badge badge-out-of-stock">Out of stock</span>
             </div>
+
+            <form th:action="@{/cart/add}" method="post" class="add-to-cart-form">
+                <input type="hidden" name="productId" th:value="${product.id}">
+                <input type="hidden" name="redirectTo" value="/catalog">
+                <input type="number"
+                       name="quantity"
+                       value="1"
+                       min="1"
+                       th:max="${product.stockQuantity != null and product.stockQuantity > 0 ? product.stockQuantity : 1}"
+                       th:disabled="${product.stockQuantity == null or product.stockQuantity <= 0}"
+                       aria-label="Quantity"
+                       class="qty-input">
+                <button type="submit"
+                        class="btn btn-primary btn-add-cart"
+                        th:disabled="${product.stockQuantity == null or product.stockQuantity <= 0}">
+                    Add to Cart
+                </button>
+            </form>
         </article>
     </section>
 </main>
