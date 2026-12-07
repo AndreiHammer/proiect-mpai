@@ -86,8 +86,7 @@ com.csie.proiectmpai
 │   ├── observer                   # [Phase 4 - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
 │   ├── CheckoutFacade.java        # [Phase 4 - Structural] Facade (transactional order placement)
 │   ├── OrderService.java          # [Phase 4]
-│   ├── AuditService.java          # [Phase 4]
-│   └── DemoOrderSeeder.java       # [Phase 4]
+│   └── AuditService.java          # [Phase 4]
 └── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
     ├── controller
     │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
@@ -174,6 +173,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - `src/main/resources/db/changelog/db.changelog-master.yaml`
   - `src/main/resources/db/changelog/changes/001-create-schema.yaml` — all 6 tables (`products`, `promotions`, `cart_items`, `customer_orders`, `order_items`, `audit_events`) aligned with `BaseEntity` audit columns (`created_at`, `created_by`, `updated_at`, `updated_by`).
   - `src/main/resources/db/changelog/changes/002-seed-catalog-and-promotions.yaml` — 10 products across 4 categories (`BOOKS`, `ELECTRONICS`, `HOME`, `ACCESSORIES`), 5 promotions (4 with `is_bundle_promotion = true`, 1 exclusive with `is_bundle_promotion = false`), and 1 initial `audit_events` row (`SYSTEM_INIT`).
+  - `src/main/resources/db/changelog/changes/003-seed-demo-orders.yaml` — **[Phase 4]** declarative Liquibase seed for demo orders, order items, and audit events (no `DemoOrderSeeder` Java class).
 - **Docker Compose (`docker/docker-compose.yml`)**: `postgres` and `h2` profiles:
   - Build local image: `.\gradlew.bat jibDockerBuild`
   - PostgreSQL only in Docker (for running app from IDE with `postgres` profile): `docker compose -f docker/docker-compose.yml --profile postgres up -d postgres`
@@ -201,7 +201,8 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Entities & enums: `CustomerOrder`, `OrderItem`, `AuditEvent`, `OrderStatus`, `OrderAction`, `AuditEventType`.
   - DTOs & mapper methods: `OrderDto`, `OrderItemDto`, `AuditEventDto`, `CheckoutForm`, `OrderEvent` + `MpaiShopMapper` additions.
   - Repositories: `CustomerOrderRepository`, `AuditEventRepository`.
-  - Patterns & services: `service.state` (`OrderState` + 5 concrete states + `OrderStateResolver` + `InvalidOrderStateTransitionException`), `service.observer` (`OrderObserver`, `OrderEventPublisher`, `AuditLogOrderObserver`, `LowStockAlertObserver`), `CheckoutFacade` (`Facade`), `OrderService`, `AuditService`, `DemoOrderSeeder`.
+  - Patterns & services: `service.state` (`OrderState` + 5 concrete states + `OrderStateResolver` + `InvalidOrderStateTransitionException`), `service.observer` (`OrderObserver`, `OrderEventPublisher`, `AuditLogOrderObserver`, `LowStockAlertObserver`), `CheckoutFacade` (`Facade`), `OrderService`, `AuditService`.
+  - Seed data: `003-seed-demo-orders.yaml` Liquibase changelog (no `DemoOrderSeeder` class).
   - Presentation & UI: `OrderController` (`/orders`, `/orders/{id}`, `/orders/{id}/action`) + `POST /cart/checkout`, `orders.html`, `order-detail.html`, checkout form in `cart.html`.
   - Tests: `OrderStateTest`, `OrderObserverTest`, `CheckoutFacadeIntegrationTest`, `OrderControllerTest`.
 - [ ] **Phase 5 — Vertical Slice 4: Admin Panel, Exception Handling & Final Polish**
@@ -210,7 +211,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, final `styles.css` polish, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, browser verification on `h2` & `postgres`, and Jib + Docker Compose validation.
 - [ ] **Phase 6 (Optional) — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
   - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
-  - **Database Schema & Entities (Liquibase migration):** Add a new Liquibase changelog (e.g., `003-add-users-and-roles.yaml`) creating a `users` table (`User` entity extending `BaseEntity`, `UserRole` enum with `CUSTOMER` and `ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`) plus seeded demo accounts (`1 ADMIN`, `2 CUSTOMER`). Add `user_id` FK to `cart_items` (replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`) and `user_id` FK to `customer_orders`. Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
+  - **Database Schema & Entities (Liquibase migration):** Split into `004-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `005-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
   - **Repositories & Services:** Add `UserRepository`, `CustomUserDetailsService` (`UserDetailsService`), and `UserService` (registration + password encoding). Scope `CartItemRepository` (`findByUserIdAndProductId`, `findAllByUserIdOrderByIdAsc`, `getTotalQuantityByUserId`, `deleteAllByUserId`) and `CustomerOrderRepository` (`findAllByUserIdOrderByCreatedAtDesc`, `findByIdAndUserId`). Update `CartService`, `CheckoutFacade`, and `OrderService` to operate on the authenticated user and enforce ownership checks (customers can only access their own cart/orders; admins can manage all orders).
   - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Add `AuthController` (`/login`, `/register`) with `RegistrationForm` (Bean Validation), `templates/login.html`, and `templates/register.html`. Update `fragments/layout.html` with `sec:authorize` for role-aware navigation (Login/Register vs. username, Logout, personal Cart badge, Admin links). Update `CartController`, `OrderController`, and optional REST controllers in `api/` to resolve the current user via `@AuthenticationPrincipal` and include CSRF tokens in POST forms.
   - **Tests:** Add `SecurityConfigTest` / `AuthControllerTest` (role-based access control, 403 for `CUSTOMER` on `/admin/**`, login/registration flows with `@WithMockUser` and CSRF) and multi-user isolation tests in `CartServiceTest` & `OrderControllerTest` verifying separate carts and orders per customer.
