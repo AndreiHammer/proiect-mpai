@@ -19,6 +19,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -60,14 +61,35 @@ public class PromotionService {
 
     @Transactional(readOnly = true)
     public PricingBreakdown calculatePricing(PricingContext context) {
-        CartPricing pricingChain = new BaseCartPricing();
+        final CartPricing basePricing = new BaseCartPricing();
 
-        if (context == null || context.getItems() == null || context.getItems().isEmpty()) {
-            return pricingChain.calculate(PricingContext.builder().build());
+        if (isEmptyContext(context)) {
+            return basePricing.calculate(PricingContext.builder().build());
         }
-        PricingBreakdown currentBreakdown = pricingChain.calculate(context);
 
-        final Set<ProductCategory> cartCategories = Optional.of(context)
+        final PricingBreakdown initialBreakdown = basePricing.calculate(context);
+
+        final Set<ProductCategory> cartCategories = extractCartCategories(context);
+
+        final List<Promotion> eligiblePromotions = findEligiblePromotions(
+                cartCategories, initialBreakdown.getSubtotal());
+
+        final PricingBreakdown finalBreakdown = applyPromotions(
+                context, basePricing, initialBreakdown, eligiblePromotions);
+
+        log.info("Pricing complete: subtotal={}, appliedDiscounts={}, totalDiscount={}, finalTotal={}",
+                finalBreakdown.getSubtotal(), finalBreakdown.getAppliedDiscounts().size(),
+                finalBreakdown.getTotalDiscount(), finalBreakdown.getFinalTotal());
+
+        return finalBreakdown;
+    }
+
+    private boolean isEmptyContext(PricingContext context) {
+        return context == null || context.getItems() == null || context.getItems().isEmpty();
+    }
+
+    private Set<ProductCategory> extractCartCategories(PricingContext context) {
+        return Optional.ofNullable(context)
                 .map(PricingContext::getItems)
                 .orElse(Collections.emptyList())
                 .stream()
@@ -75,59 +97,91 @@ public class PromotionService {
                 .map(PricingLineItem::getCategory)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+    }
 
+    private List<Promotion> findEligiblePromotions(Set<ProductCategory> cartCategories, BigDecimal subtotal) {
         final Specification<Promotion> specification = Specification.<Promotion>unrestricted()
                 .and(PromotionSpecification.isActive())
                 .and(PromotionSpecification.appliesToCategories(cartCategories))
-                .and(PromotionSpecification.eligibleForSubtotal(currentBreakdown.getSubtotal()));
+                .and(PromotionSpecification.eligibleForSubtotal(subtotal));
 
-        List<Promotion> eligiblePromotions = promotionRepository
+        final List<Promotion> eligiblePromotions = promotionRepository
                 .findAll(specification, Sort.by(Sort.Direction.ASC, Constants.PROMOTION_FIELD_PRIORITY));
 
         log.info("Evaluating promotions via JPA Specification: categories={}, initialSubtotal={}, eligibleCount={}",
-                cartCategories, currentBreakdown.getSubtotal(), eligiblePromotions.size());
+                cartCategories, subtotal, eligiblePromotions.size());
 
+        return eligiblePromotions;
+    }
+
+    private PricingBreakdown applyPromotions(
+            PricingContext context,
+            CartPricing basePricing,
+            PricingBreakdown initialBreakdown,
+            List<Promotion> eligiblePromotions) {
+
+        CartPricing pricingChain = basePricing;
+        PricingBreakdown currentBreakdown = initialBreakdown;
         boolean hasAppliedPromotion = false;
+
         for (Promotion promotion : eligiblePromotions) {
-            if (!promotion.isBundlePromotion() && hasAppliedPromotion) {
-                log.info("Skipping exclusive promotion '{}' (priority={}) because a higher-priority promotion already applied",
-                        promotion.getName(), promotion.getPriority());
-                continue; // skip exclusive promotion if a higher-priority promotion already applied
+            if (shouldSkipExclusivePromotion(promotion, hasAppliedPromotion)) {
+                continue;
             }
 
-            CartPricing candidateChain = promotionFactoryProvider.createDecorator(pricingChain, promotion);
-            PricingBreakdown candidateBreakdown = candidateChain.calculate(context);
+            final PromotionAttempt attempt = tryApplyPromotion(context, pricingChain, currentBreakdown, promotion);
+            if (!attempt.applied()) {
+                continue;
+            }
 
-            boolean applied = candidateBreakdown.getAppliedDiscounts().size()
-                    > currentBreakdown.getAppliedDiscounts().size();
+            pricingChain = attempt.chain();
+            currentBreakdown = attempt.breakdown();
+            hasAppliedPromotion = true;
 
-            if (applied) {
-                var latestDiscount = candidateBreakdown.getAppliedDiscounts()
-                        .getLast();
-                log.info("Applied {} decorator for promotion '{}' (priority={}, bundle={}): -{} RON -> runningTotal={}",
-                        promotion.getType(), promotion.getName(), promotion.getPriority(),
-                        promotion.isBundlePromotion(), latestDiscount.getDiscountAmount(),
-                        candidateBreakdown.getFinalTotal());
-
-                pricingChain = candidateChain;
-                currentBreakdown = candidateBreakdown;
-                hasAppliedPromotion = true;
-
-                if (!promotion.isBundlePromotion()) {
-                    log.info("Stopping promotion stacking because '{}' is exclusive (isBundlePromotion=false)",
-                            promotion.getName());
-                    break; // exclusive promotion was first to apply -> stop stacking
-                }
-            } else {
-                log.info("Promotion '{}' (type={}, priority={}) produced 0.00 discount for current cart state; not applied",
-                        promotion.getName(), promotion.getType(), promotion.getPriority());
+            if (!promotion.isBundlePromotion()) {
+                log.info("Stopping promotion stacking because '{}' is exclusive (isBundlePromotion=false)",
+                        promotion.getName());
+                break;
             }
         }
 
-        log.info("Pricing complete: subtotal={}, appliedDiscounts={}, totalDiscount={}, finalTotal={}",
-                currentBreakdown.getSubtotal(), currentBreakdown.getAppliedDiscounts().size(),
-                currentBreakdown.getTotalDiscount(), currentBreakdown.getFinalTotal());
-
         return currentBreakdown;
+    }
+
+    private boolean shouldSkipExclusivePromotion(Promotion promotion, boolean hasAppliedPromotion) {
+        if (!promotion.isBundlePromotion() && hasAppliedPromotion) {
+            log.info("Skipping exclusive promotion '{}' (priority={}) because a higher-priority promotion already applied",
+                    promotion.getName(), promotion.getPriority());
+            return true;
+        }
+        return false;
+    }
+
+    private PromotionAttempt tryApplyPromotion(
+            PricingContext context,
+            CartPricing currentChain,
+            PricingBreakdown currentBreakdown,
+            Promotion promotion) {
+        final CartPricing candidateChain = promotionFactoryProvider.createDecorator(currentChain, promotion);
+        final PricingBreakdown candidateBreakdown = candidateChain.calculate(context);
+
+        final boolean applied = candidateBreakdown.getAppliedDiscounts().size()
+                > currentBreakdown.getAppliedDiscounts().size();
+
+        if (applied) {
+            final var latestDiscount = candidateBreakdown.getAppliedDiscounts().getLast();
+            log.info("Applied {} decorator for promotion '{}' (priority={}, bundle={}): -{} RON -> runningTotal={}",
+                    promotion.getType(), promotion.getName(), promotion.getPriority(),
+                    promotion.isBundlePromotion(), latestDiscount.getDiscountAmount(),
+                    candidateBreakdown.getFinalTotal());
+            return new PromotionAttempt(candidateChain, candidateBreakdown, true);
+        }
+
+        log.info("Promotion '{}' (type={}, priority={}) produced 0.00 discount for current cart state; not applied",
+                promotion.getName(), promotion.getType(), promotion.getPriority());
+        return new PromotionAttempt(currentChain, currentBreakdown, false);
+    }
+
+    private record PromotionAttempt(CartPricing chain, PricingBreakdown breakdown, boolean applied) {
     }
 }

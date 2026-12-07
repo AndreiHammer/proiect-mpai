@@ -6,7 +6,7 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 
 ### Architecture & Workflow Decisions
 - **Team size:** 2 members ⇒ minimum **6 distinct design patterns** (`1 mandatory + 3 from C3–C5 + 2`). This plan implements **7 distinct patterns** (providing a safety margin and balanced coverage across creational, structural, and behavioral patterns).
-- **No Spring Security:** simple Client / Admin navigation in the Thymeleaf UI for fast testing during presentation.
+- **No Spring Security (Phases 1–5):** simple Client / Admin navigation in the Thymeleaf UI for fast testing during presentation. **Optional Phase 6** documents how to add Spring Security and multi-user isolation with pure Spring MVC + Thymeleaf (no separate frontend needed).
 - **Lombok & Java Classes (no `record`):**
   - JPA entities (`model.entity`): all entities extend `BaseEntity` (`@MappedSuperclass` with Spring Data JPA Auditing via `audit.AuditAware`) and use `@Getter`, `@Setter`, `@Builder` *(with `@Builder.Default` on collections)*, `@NoArgsConstructor`, `@AllArgsConstructor`, `@EqualsAndHashCode(onlyExplicitlyIncluded = true, callSuper = false)` on `id`, and `@ToString` (excluding lazy relationships) — **never `@Data`** on entities.
   - DTOs & forms (`model.dto`): Java classes with `@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor` — no `record`.
@@ -182,7 +182,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 
 ---
 
-## 6. Implementation Phases (5 Vertical Slices — Human-in-the-loop)
+## 6. Implementation Phases (5 Core Vertical Slices + Optional Phase 6 — Human-in-the-loop)
 
 - [x] **Phase 1 — Infrastructure, Spring Profiles (H2 / PostgreSQL), Liquibase & Docker Compose** *(Completed)*
 - [x] **Phase 2 — Vertical Slice 1: Catalog Flow (`Specification` + `Builder`, without Admin)** *(Completed)*
@@ -208,6 +208,12 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Forms & validation: `ProductForm`, `PromotionForm` (Bean Validation annotations including `@DecimalMin`, `@Min`, `@NotBlank`).
   - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
   - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, final `styles.css` polish, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, browser verification on `h2` & `postgres`, and Jib + Docker Compose validation.
+- [ ] **Phase 6 (Optional) — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
+  - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
+  - **Database Schema & Entities (Liquibase migration):** Add a new Liquibase changelog (e.g., `003-add-users-and-roles.yaml`) creating a `users` table (`User` entity extending `BaseEntity`, `UserRole` enum with `CUSTOMER` and `ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`) plus seeded demo accounts (`1 ADMIN`, `2 CUSTOMER`). Add `user_id` FK to `cart_items` (replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`) and `user_id` FK to `customer_orders`. Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
+  - **Repositories & Services:** Add `UserRepository`, `CustomUserDetailsService` (`UserDetailsService`), and `UserService` (registration + password encoding). Scope `CartItemRepository` (`findByUserIdAndProductId`, `findAllByUserIdOrderByIdAsc`, `getTotalQuantityByUserId`, `deleteAllByUserId`) and `CustomerOrderRepository` (`findAllByUserIdOrderByCreatedAtDesc`, `findByIdAndUserId`). Update `CartService`, `CheckoutFacade`, and `OrderService` to operate on the authenticated user and enforce ownership checks (customers can only access their own cart/orders; admins can manage all orders).
+  - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Add `AuthController` (`/login`, `/register`) with `RegistrationForm` (Bean Validation), `templates/login.html`, and `templates/register.html`. Update `fragments/layout.html` with `sec:authorize` for role-aware navigation (Login/Register vs. username, Logout, personal Cart badge, Admin links). Update `CartController`, `OrderController`, and optional REST controllers in `api/` to resolve the current user via `@AuthenticationPrincipal` and include CSRF tokens in POST forms.
+  - **Tests:** Add `SecurityConfigTest` / `AuthControllerTest` (role-based access control, 403 for `CUSTOMER` on `/admin/**`, login/registration flows with `@WithMockUser` and CSRF) and multi-user isolation tests in `CartServiceTest` & `OrderControllerTest` verifying separate carts and orders per customer.
 
 ---
 

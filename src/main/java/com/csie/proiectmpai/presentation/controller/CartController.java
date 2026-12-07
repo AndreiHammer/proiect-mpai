@@ -35,12 +35,8 @@ public class CartController {
                             @RequestParam(defaultValue = "1") int quantity,
                             @RequestParam(defaultValue = "/catalog") String redirectTo,
                             RedirectAttributes redirectAttributes) {
-        try {
-            cartService.addToCart(productId, quantity);
-            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, "Product added to cart.");
-        } catch (IllegalArgumentException | EntityNotFoundException ex) {
-            redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
-        }
+        executeCartAction(() -> cartService.addToCart(productId, quantity),
+                "Product added to cart.", redirectAttributes);
         final String target = "/cart".equals(redirectTo) ? "/cart" : "/catalog";
         return "redirect:" + target;
     }
@@ -49,24 +45,16 @@ public class CartController {
     public String updateQuantity(@RequestParam Long cartItemId,
                                  @RequestParam int quantity,
                                  RedirectAttributes redirectAttributes) {
-        try {
-            cartService.updateQuantity(cartItemId, quantity);
-            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, "Cart updated.");
-        } catch (IllegalArgumentException | EntityNotFoundException ex) {
-            redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
-        }
+        executeCartAction(() -> cartService.updateQuantity(cartItemId, quantity),
+                "Cart updated.", redirectAttributes);
         return "redirect:/cart";
     }
 
     @PostMapping("/cart/remove")
     public String removeItem(@RequestParam Long cartItemId,
                              RedirectAttributes redirectAttributes) {
-        try {
-            cartService.removeItem(cartItemId);
-            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, "Item removed from cart.");
-        } catch (EntityNotFoundException ex) {
-            redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
-        }
+        executeCartAction(() -> cartService.removeItem(cartItemId),
+                "Item removed from cart.", redirectAttributes);
         return "redirect:/cart";
     }
 
@@ -75,5 +63,14 @@ public class CartController {
         cartService.clearCart();
         redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, "Cart cleared.");
         return "redirect:/cart";
+    }
+
+    private void executeCartAction(Runnable action, String successMessage, RedirectAttributes redirectAttributes) {
+        try {
+            action.run();
+            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, successMessage);
+        } catch (IllegalArgumentException | EntityNotFoundException ex) {
+            redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
+        }
     }
 }

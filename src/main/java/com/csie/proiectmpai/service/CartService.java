@@ -32,13 +32,7 @@ public class CartService {
 
         if (cartItems.isEmpty()) {
             log.info("Cart summary requested: cart is empty");
-            final BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            return CartSummaryDto.builder()
-                    .totalQuantity(0)
-                    .subtotal(zero)
-                    .totalDiscount(zero)
-                    .finalTotal(zero)
-                    .build();
+            return buildEmptyCartSummary();
         }
 
         final List<CartItemDto> items = cartItems.stream()
@@ -49,22 +43,9 @@ public class CartService {
                 .map(mpaiShopMapper::toPricingLineItem)
                 .toList();
 
-        final int totalQuantity = cartItems.stream()
-                .map(CartItem::getQuantity)
-                .filter(Objects::nonNull)
-                .mapToInt(Integer::intValue)
-                .sum();
-
-        final BigDecimal subtotal = pricingItems.stream()
-                .map(PricingLineItem::getLineTotal)
-                .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
-
-        final PricingContext context = PricingContext.builder()
-                .items(pricingItems)
-                .subtotal(subtotal)
-                .build();
+        final int totalQuantity = calculateTotalQuantity(cartItems);
+        final BigDecimal subtotal = calculateSubtotal(pricingItems);
+        final PricingContext context = buildPricingContext(pricingItems, subtotal);
 
         final PricingBreakdown breakdown = promotionService.calculatePricing(context);
         log.info("Cart summary built: {} line item(s), totalQty={}, subtotal={}, totalDiscount={}, finalTotal={}",
@@ -78,6 +59,39 @@ public class CartService {
                 .appliedDiscounts(breakdown.getAppliedDiscounts())
                 .totalDiscount(breakdown.getTotalDiscount())
                 .finalTotal(breakdown.getFinalTotal())
+                .build();
+    }
+
+    private CartSummaryDto buildEmptyCartSummary() {
+        final BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        return CartSummaryDto.builder()
+                .totalQuantity(0)
+                .subtotal(zero)
+                .totalDiscount(zero)
+                .finalTotal(zero)
+                .build();
+    }
+
+    private int calculateTotalQuantity(List<CartItem> cartItems) {
+        return cartItems.stream()
+                .map(CartItem::getQuantity)
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .sum();
+    }
+
+    private BigDecimal calculateSubtotal(List<PricingLineItem> pricingItems) {
+        return pricingItems.stream()
+                .map(PricingLineItem::getLineTotal)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private PricingContext buildPricingContext(List<PricingLineItem> pricingItems, BigDecimal subtotal) {
+        return PricingContext.builder()
+                .items(pricingItems)
+                .subtotal(subtotal)
                 .build();
     }
 
@@ -100,14 +114,7 @@ public class CartService {
         final int currentQuantity = existing.map(CartItem::getQuantity).orElse(0);
         final int newQuantity = currentQuantity + quantity;
 
-        final Integer stock = product.getStockQuantity();
-        if (stock == null || newQuantity > stock) {
-            log.warn("Rejected addToCart for productId={} ('{}'): requested={}, inCart={}, stock={}",
-                    productId, product.getName(), quantity, currentQuantity, stock);
-            throw new IllegalArgumentException(String.format(
-                    "Cannot add %d unit(s) of '%s': %d already in cart, only %d in stock",
-                    quantity, product.getName(), currentQuantity, stock == null ? 0 : stock));
-        }
+        validateStockForAdd(productId, product, quantity, currentQuantity, newQuantity);
 
         final CartItem cartItem = existing.orElseGet(() -> CartItem.builder()
                 .product(product)
@@ -116,7 +123,7 @@ public class CartService {
 
         cartItemRepository.save(cartItem);
         log.info("Added {} unit(s) of '{}' (productId={}) to cart; new quantity={}/{}",
-                quantity, product.getName(), productId, newQuantity, stock);
+                quantity, product.getName(), productId, newQuantity, product.getStockQuantity());
     }
 
     @Transactional
@@ -132,19 +139,46 @@ public class CartService {
         }
 
         final Product product = cartItem.getProduct();
-        final Integer stock = product.getStockQuantity();
-        if (stock == null || quantity > stock) {
-            log.warn("Rejected updateQuantity for cartItemId={} ('{}'): requested={}, stock={}",
-                    cartItemId, product.getName(), quantity, stock);
-            throw new IllegalArgumentException(String.format(
-                    "Cannot set quantity to %d for '%s': only %d in stock",
-                    quantity, product.getName(), stock == null ? 0 : stock));
-        }
+        validateStockForUpdate(cartItemId, product, quantity);
 
         cartItem.setQuantity(quantity);
         cartItemRepository.save(cartItem);
         log.info("Updated cartItemId={} ('{}') quantity to {}/{}",
-                cartItemId, product.getName(), quantity, stock);
+                cartItemId, product.getName(), quantity, product.getStockQuantity());
+    }
+
+    private boolean exceedsStock(Product product, int requiredQuantity) {
+        final Integer stock = product.getStockQuantity();
+        return stock == null || requiredQuantity > stock;
+    }
+
+    private int availableStock(Product product) {
+        return product.getStockQuantity() == null ? 0 : product.getStockQuantity();
+    }
+
+    private void validateStockForAdd(
+            Long productId,
+            Product product,
+            int requestedQuantity,
+            int currentQuantity,
+            int newQuantity) {
+        if (exceedsStock(product, newQuantity)) {
+            log.warn("Rejected addToCart for productId={} ('{}'): requested={}, inCart={}, stock={}",
+                    productId, product.getName(), requestedQuantity, currentQuantity, product.getStockQuantity());
+            throw new IllegalArgumentException(String.format(
+                    "Cannot add %d unit(s) of '%s': %d already in cart, only %d in stock",
+                    requestedQuantity, product.getName(), currentQuantity, availableStock(product)));
+        }
+    }
+
+    private void validateStockForUpdate(Long cartItemId, Product product, int requestedQuantity) {
+        if (exceedsStock(product, requestedQuantity)) {
+            log.warn("Rejected updateQuantity for cartItemId={} ('{}'): requested={}, stock={}",
+                    cartItemId, product.getName(), requestedQuantity, product.getStockQuantity());
+            throw new IllegalArgumentException(String.format(
+                    "Cannot set quantity to %d for '%s': only %d in stock",
+                    requestedQuantity, product.getName(), availableStock(product)));
+        }
     }
 
     @Transactional

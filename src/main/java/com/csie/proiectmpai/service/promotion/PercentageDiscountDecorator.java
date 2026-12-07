@@ -19,24 +19,27 @@ public class PercentageDiscountDecorator extends PromotionDecorator {
 
     @Override
     protected BigDecimal computeDiscount(PricingContext context, PricingBreakdown current) {
-        if (promotion.getDiscountValue() == null || promotion.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
+        if (hasNoPositiveDiscountValue()) {
             return BigDecimal.ZERO;
         }
 
-        final BigDecimal baseAmount;
+        final BigDecimal baseAmount = resolveDiscountBaseAmount(context, current);
+        return baseAmount.multiply(promotion.getDiscountValue())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal resolveDiscountBaseAmount(PricingContext context, PricingBreakdown current) {
         if (promotion.getTargetCategory() == null) {
-            baseAmount = current.getFinalTotal();
-        } else {
-            baseAmount = Optional.ofNullable(context.getItems())
-                    .orElse(Collections.emptyList())
-                    .stream()
-                    .filter(Objects::nonNull)
-                    .filter(this::matchesTargetCategory)
-                    .map(PricingLineItem::getLineTotal)
-                    .filter(Objects::nonNull)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            return current.getFinalTotal();
         }
 
-        return  baseAmount.multiply(promotion.getDiscountValue()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        return Optional.ofNullable(context.getItems())
+                .orElse(Collections.emptyList())
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(this::matchesTargetCategory)
+                .map(PricingLineItem::getLineTotal)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

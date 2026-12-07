@@ -14,7 +14,7 @@ public class ThresholdDiscountDecorator extends PromotionDecorator {
 
     @Override
     protected BigDecimal computeDiscount(PricingContext context, PricingBreakdown current) {
-        if (promotion.getDiscountValue() == null || promotion.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
+        if (hasNoPositiveDiscountValue()) {
             return BigDecimal.ZERO;
         }
 

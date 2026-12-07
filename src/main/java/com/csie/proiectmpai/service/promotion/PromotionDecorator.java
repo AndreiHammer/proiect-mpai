@@ -21,30 +21,44 @@ public abstract class PromotionDecorator implements CartPricing {
     public PricingBreakdown calculate(PricingContext context) {
         final PricingBreakdown current = delegate.calculate(context);
 
-        if (current.getFinalTotal().compareTo(BigDecimal.ZERO) <= 0)
+        if (!isEligible(current)) {
             return current;
-
-
-        if (promotion.getMinOrderAmount() != null && current.getFinalTotal().compareTo(promotion.getMinOrderAmount()) < 0)
-            return current;
+        }
 
         final BigDecimal rawDiscount = computeDiscount(context, current);
-
-        if (rawDiscount == null || rawDiscount.compareTo(BigDecimal.ZERO) <= 0)
+        if (rawDiscount == null || rawDiscount.compareTo(BigDecimal.ZERO) <= 0) {
             return current;
+        }
 
-        final BigDecimal actualDiscount = rawDiscount.min(current.getFinalTotal()).setScale(2, RoundingMode.HALF_UP);
+        return applyDiscount(current, rawDiscount);
+    }
+
+    protected abstract BigDecimal computeDiscount(PricingContext context, PricingBreakdown current);
+
+    protected boolean matchesTargetCategory(PricingLineItem item) {
+        return promotion.getTargetCategory() == null
+                || promotion.getTargetCategory().equals(item.getCategory());
+    }
+
+    protected boolean hasNoPositiveDiscountValue() {
+        return promotion.getDiscountValue() == null
+                || promotion.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0;
+    }
+
+    private boolean isEligible(PricingBreakdown current) {
+        if (current.getFinalTotal().compareTo(BigDecimal.ZERO) <= 0) {
+            return false;
+        }
+        return promotion.getMinOrderAmount() == null
+                || current.getFinalTotal().compareTo(promotion.getMinOrderAmount()) >= 0;
+    }
+
+    private PricingBreakdown applyDiscount(PricingBreakdown current, BigDecimal rawDiscount) {
+        final BigDecimal actualDiscount = rawDiscount.min(current.getFinalTotal())
+                .setScale(2, RoundingMode.HALF_UP);
 
         final List<AppliedDiscountDto> currentAppliedDiscounts = new ArrayList<>(current.getAppliedDiscounts());
-
-        currentAppliedDiscounts.add(
-                AppliedDiscountDto.builder()
-                        .promotionId(promotion.getId())
-                        .promotionName(promotion.getName())
-                        .promotionType(promotion.getType())
-                        .discountAmount(actualDiscount)
-                        .description(promotion.getDescription())
-                        .build());
+        currentAppliedDiscounts.add(buildAppliedDiscount(actualDiscount));
 
         return PricingBreakdown.builder()
                 .subtotal(current.getSubtotal())
@@ -54,10 +68,13 @@ public abstract class PromotionDecorator implements CartPricing {
                 .build();
     }
 
-    protected abstract BigDecimal computeDiscount(PricingContext context, PricingBreakdown current);
-
-    protected boolean matchesTargetCategory(PricingLineItem item) {
-        return promotion.getTargetCategory() == null
-                || promotion.getTargetCategory().equals(item.getCategory());
+    private AppliedDiscountDto buildAppliedDiscount(BigDecimal actualDiscount) {
+        return AppliedDiscountDto.builder()
+                .promotionId(promotion.getId())
+                .promotionName(promotion.getName())
+                .promotionType(promotion.getType())
+                .discountAmount(actualDiscount)
+                .description(promotion.getDescription())
+                .build();
     }
 }
