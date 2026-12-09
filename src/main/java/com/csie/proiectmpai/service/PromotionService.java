@@ -4,14 +4,17 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.enumtype.PromotionType;
 import com.csie.proiectmpai.model.specification.PromotionSpecification;
 import com.csie.proiectmpai.repository.PromotionRepository;
 import com.csie.proiectmpai.service.promotion.BaseCartPricing;
 import com.csie.proiectmpai.service.promotion.CartPricing;
 import com.csie.proiectmpai.service.promotion.factory.PromotionFactoryProvider;
 import com.csie.proiectmpai.utils.Constants;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
@@ -26,6 +29,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
 @Slf4j
@@ -57,6 +63,66 @@ public class PromotionService {
 
         log.info("Fetched {} promotions from DB", promotions.size());
         return promotions;
+    }
+
+    @Transactional(readOnly = true)
+    public PromotionDto getPromotionById(Long promotionId) {
+        final Promotion promotion = findPromotionOrThrow(promotionId);
+        return mpaiShopMapper.toPromotionDto(promotion);
+    }
+
+    @Transactional
+    public PromotionDto createPromotion(PromotionForm promotionForm) {
+        final Promotion saved = promotionRepository.save(mpaiShopMapper.toPromotion(promotionForm));
+        log.info("Created promotion id={} ('{}', type={}, priority={}, active={})",
+                saved.getId(), saved.getName(), saved.getType(), saved.getPriority(), saved.isActive());
+        return mpaiShopMapper.toPromotionDto(saved);
+    }
+
+    @Transactional
+    public PromotionDto updatePromotion(Long promotionId, PromotionForm promotionForm) {
+        final Promotion promotion = findPromotionOrThrow(promotionId);
+        final BigDecimal discountValue = promotionForm.getType() == PromotionType.BUY_TWO_GET_ONE
+                ? null
+                : scaleMoney(promotionForm.getDiscountValue());
+
+        promotion.setName(trimOrNull(promotionForm.getName()));
+        promotion.setDescription(trimOrNull(promotionForm.getDescription()));
+        promotion.setType(promotionForm.getType());
+        promotion.setTargetCategory(promotionForm.getTargetCategory());
+        promotion.setDiscountValue(discountValue);
+        promotion.setMinOrderAmount(scaleMoney(promotionForm.getMinOrderAmount()));
+        promotion.setPriority(promotionForm.getPriority());
+        promotion.setBundlePromotion(promotionForm.isBundlePromotion());
+        promotion.setActive(promotionForm.isActive());
+
+        final Promotion updated = promotionRepository.save(promotion);
+        log.info("Updated promotion id={} ('{}', type={}, priority={}, active={})",
+                updated.getId(), updated.getName(), updated.getType(), updated.getPriority(), updated.isActive());
+        return mpaiShopMapper.toPromotionDto(updated);
+    }
+
+    @Transactional
+    public PromotionDto toggleActive(Long promotionId) {
+        final Promotion promotion = findPromotionOrThrow(promotionId);
+        promotion.setActive(!promotion.isActive());
+        final Promotion updated = promotionRepository.save(promotion);
+        log.info("Toggled promotion id={} ('{}') active={}",
+                updated.getId(), updated.getName(), updated.isActive());
+        return mpaiShopMapper.toPromotionDto(updated);
+    }
+
+    @Transactional
+    public void deletePromotion(Long promotionId) {
+        final Promotion promotion = findPromotionOrThrow(promotionId);
+        promotionRepository.delete(promotion);
+        log.info("Deleted promotion id={} ('{}')", promotion.getId(), promotion.getName());
+    }
+
+    private Promotion findPromotionOrThrow(Long promotionId) {
+        log.info("Fetching promotion by id={}", promotionId);
+        return promotionRepository.findById(promotionId)
+                .orElseThrow(() -> new EntityNotFoundException("Promotion not found with id: " + promotionId));
     }
 
     @Transactional(readOnly = true)

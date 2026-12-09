@@ -40,7 +40,7 @@ public class OrderController {
             final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ORDER_DETAIL);
             modelAndView.addObject(Constants.MODEL_ORDER, order);
             modelAndView.addObject(Constants.MODEL_AUDIT_EVENTS,
-                    auditService.getEventsForOrder(order.getOrderNumber()));
+                    auditService.getCustomerEventsForOrder(order.getOrderNumber()));
             modelAndView.addObject(Constants.MODEL_CART_COUNT, cartService.getCartItemCount());
             return modelAndView;
         } catch (EntityNotFoundException ex) {

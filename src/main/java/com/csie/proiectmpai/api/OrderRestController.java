@@ -45,6 +45,12 @@ public class OrderRestController {
         return ResponseEntity.ok(auditService.getEventsForOrder(order.getOrderNumber()));
     }
 
+    @GetMapping("/orders/customer/{orderId}/audit")
+    public ResponseEntity<List<AuditEventDto>> getCustomerOrderAuditEvents(@PathVariable Long orderId) {
+        final OrderDto order = orderService.getOrderById(orderId);
+        return ResponseEntity.ok(auditService.getCustomerEventsForOrder(order.getOrderNumber()));
+    }
+
     @GetMapping("/orders/audit")
     public ResponseEntity<List<AuditEventDto>> getAuditEvents(@RequestParam(required = false) AuditEventType eventType) {
         return ResponseEntity.ok(auditService.getEventsByType(eventType));

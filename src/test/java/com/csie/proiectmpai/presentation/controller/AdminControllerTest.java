@@ -1,0 +1,145 @@
+package com.csie.proiectmpai.presentation.controller;
+
+import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.repository.CartItemRepository;
+import com.csie.proiectmpai.repository.PromotionRepository;
+import com.csie.proiectmpai.utils.Constants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:adminmvcdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH"
+})
+@AutoConfigureMockMvc
+class AdminControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private PromotionRepository promotionRepository;
+
+    @Autowired
+    private CartItemRepository cartItemRepository;
+
+    @BeforeEach
+    void setUp() {
+        cartItemRepository.deleteAll();
+    }
+
+    @Test
+    void adminProductsHandlesMissingEditDuplicateSkuAndMissingDelete() throws Exception {
+        mockMvc.perform(get("/admin/products/999999/edit"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/products"))
+                .andExpect(flash().attributeExists(Constants.FLASH_ERROR));
+
+        mockMvc.perform(post("/admin/products")
+                        .param("sku", "BOOK-001")
+                        .param("name", "Duplicate SKU Book")
+                        .param("category", "BOOKS")
+                        .param("price", "50.00")
+                        .param("stockQuantity", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/products"))
+                .andExpect(flash().attribute(Constants.FLASH_ERROR, containsString("BOOK-001")));
+
+        mockMvc.perform(post("/admin/products/999999/delete"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/products"))
+                .andExpect(flash().attributeExists(Constants.FLASH_ERROR));
+    }
+
+    @Test
+    void adminPromotionsHandlesEditUpdateCrossFieldErrorAndMissingIds() throws Exception {
+        mockMvc.perform(get("/admin/promotions/999999/edit"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/promotions"))
+                .andExpect(flash().attributeExists(Constants.FLASH_ERROR));
+
+        mockMvc.perform(post("/admin/promotions")
+                        .param("name", "Over 100 Percent")
+                        .param("type", "PERCENTAGE")
+                        .param("discountValue", "150.00")
+                        .param("priority", "5"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(Constants.VIEW_ADMIN_PROMOTIONS))
+                .andExpect(model().attributeHasFieldErrors(
+                        Constants.MODEL_PROMOTION_FORM, "discountValueValidForType"));
+
+        Promotion existing = promotionRepository.findAllByOrderByPriorityAsc().getFirst();
+        String originalName = existing.getName();
+
+        mockMvc.perform(get("/admin/promotions/" + existing.getId() + "/edit"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(Constants.VIEW_ADMIN_PROMOTIONS))
+                .andExpect(content().string(containsString("Update Promotion")));
+
+        mockMvc.perform(post("/admin/promotions")
+                        .param("id", existing.getId().toString())
+                        .param("name", originalName + " Updated")
+                        .param("description", existing.getDescription())
+                        .param("type", existing.getType().name())
+                        .param("targetCategory",
+                                existing.getTargetCategory() != null ? existing.getTargetCategory().name() : "")
+                        .param("discountValue",
+                                existing.getDiscountValue() != null ? existing.getDiscountValue().toPlainString() : "")
+                        .param("minOrderAmount",
+                                existing.getMinOrderAmount() != null ? existing.getMinOrderAmount().toPlainString() : "")
+                        .param("priority", existing.getPriority().toString())
+                        .param("bundlePromotion", Boolean.toString(existing.isBundlePromotion()))
+                        .param("active", Boolean.toString(existing.isActive())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/promotions"))
+                .andExpect(flash().attributeExists(Constants.FLASH_SUCCESS));
+
+        assertThat(promotionRepository.findById(existing.getId()).orElseThrow().getName())
+                .isEqualTo(originalName + " Updated");
+
+        mockMvc.perform(post("/admin/promotions/999999/toggle"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/promotions"))
+                .andExpect(flash().attributeExists(Constants.FLASH_ERROR));
+
+        mockMvc.perform(post("/admin/promotions/999999/delete"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/promotions"))
+                .andExpect(flash().attributeExists(Constants.FLASH_ERROR));
+    }
+
+    @Test
+    void adminAuditShowsAllEventsAndFiltersByEventTypeWithGlobalCartCount() throws Exception {
+        mockMvc.perform(get("/admin/audit"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(Constants.VIEW_ADMIN_AUDIT))
+                .andExpect(model().attribute(Constants.MODEL_CART_COUNT, is(0)))
+                .andExpect(model().attributeExists(Constants.MODEL_AUDIT_EVENTS, Constants.MODEL_AUDIT_TYPES))
+                .andExpect(content().string(containsString("Catalog și promoții inițializate")))
+                .andExpect(content().string(containsString("ORD-DEMO-0001")));
+
+        mockMvc.perform(get("/admin/audit").param("eventType", "SYSTEM_INIT"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(Constants.VIEW_ADMIN_AUDIT))
+                .andExpect(model().attribute(Constants.MODEL_SELECTED_EVENT_TYPE, is(AuditEventType.SYSTEM_INIT)))
+                .andExpect(content().string(containsString("Catalog și promoții inițializate")))
+                .andExpect(content().string(not(containsString("ORD-DEMO-0001"))));
+    }
+}

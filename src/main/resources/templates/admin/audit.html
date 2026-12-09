@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin — Audit Log')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('admin')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: adminSubnav('audit')}"></div>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <section class="page-header">
+        <div>
+            <h1>Admin — Audit &amp; Low-Stock Log</h1>
+            <p class="subtitle">Full observer event log including low-stock alerts and system events.</p>
+        </div>
+    </section>
+
+    <section class="card filter-card">
+        <form th:action="@{/admin/audit}" method="get" class="audit-filter-form">
+            <div class="form-field">
+                <label for="eventType">Filter by Event Type</label>
+                <select id="eventType" name="eventType">
+                    <option value="">All Events</option>
+                    <option th:each="t : ${auditTypes}"
+                            th:value="${t}"
+                            th:text="${t.displayName}"
+                            th:selected="${selectedEventType == t}">Event Type</option>
+                </select>
+            </div>
+            <div class="button-group">
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a th:href="@{/admin/audit}" class="btn btn-secondary">Reset</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <p th:if="${#lists.isEmpty(auditEvents)}" class="no-discounts">No audit events match the selected filter.</p>
+        <div th:unless="${#lists.isEmpty(auditEvents)}" class="table-wrapper">
+            <table class="cart-table">
+                <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Event Type</th>
+                    <th>Order #</th>
+                    <th>Message</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="event : ${auditEvents}">
+                    <td th:text="${event.createdAt != null ? #temporals.format(event.createdAt, 'yyyy-MM-dd HH:mm:ss') : '-'}">
+                        2026-12-09 19:00:00
+                    </td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${event.eventType.name() == 'LOW_STOCK_ALERT'} ? ' badge-low-stock' : ' badge-category'"
+                              th:text="${event.eventType.displayName}">Event</span>
+                    </td>
+                    <td class="sku" th:text="${event.orderNumber != null ? event.orderNumber : '-'}">ORD-0001</td>
+                    <td th:text="${event.message}">Message</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

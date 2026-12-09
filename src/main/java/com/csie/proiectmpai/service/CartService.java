@@ -12,10 +12,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+
+import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
 
 @Service
 @Slf4j
@@ -63,7 +64,7 @@ public class CartService {
     }
 
     private CartSummaryDto buildEmptyCartSummary() {
-        final BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        final BigDecimal zero = scaleMoney(BigDecimal.ZERO);
         return CartSummaryDto.builder()
                 .totalQuantity(0)
                 .subtotal(zero)
@@ -81,11 +82,10 @@ public class CartService {
     }
 
     private BigDecimal calculateSubtotal(List<PricingLineItem> pricingItems) {
-        return pricingItems.stream()
+        return scaleMoney(pricingItems.stream()
                 .map(PricingLineItem::getLineTotal)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private PricingContext buildPricingContext(List<PricingLineItem> pricingItems, BigDecimal subtotal) {

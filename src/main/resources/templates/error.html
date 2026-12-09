@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Error')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('')}"></header>
+
+<main class="container main-content">
+    <section class="card empty-state error-card">
+        <div class="error-code" th:text="${statusCode != null ? statusCode : 500}">500</div>
+        <h1 th:text="${errorTitle != null ? errorTitle : 'Unexpected Error'}">Unexpected Error</h1>
+        <p th:text="${errorMessage != null ? errorMessage : 'An unexpected error occurred.'}">
+            An unexpected error occurred.
+        </p>
+        <div class="button-group error-actions">
+            <a th:href="@{/catalog}" class="btn btn-primary">Back to Catalog</a>
+            <a th:href="@{/orders}" class="btn btn-secondary">View Orders</a>
+        </div>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

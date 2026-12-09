@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -25,6 +24,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+
+import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
 @Slf4j
@@ -102,11 +104,10 @@ public class CheckoutFacade {
                 .map(mpaiShopMapper::toPricingLineItem)
                 .toList();
 
-        final BigDecimal subtotal = pricingLineItems.stream()
+        final BigDecimal subtotal = scaleMoney(pricingLineItems.stream()
                 .map(PricingLineItem::getLineTotal)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
 
         final PricingContext pricingContext = PricingContext.builder()
                 .items(pricingLineItems)
@@ -189,7 +190,4 @@ public class CheckoutFacade {
         return summary.length() > 1000 ? summary.substring(0, 1000) : summary;
     }
 
-    private String trimOrNull(String value) {
-        return value == null ? null : value.trim();
-    }
 }

@@ -2,6 +2,7 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.CatalogFilterForm;
 import com.csie.proiectmpai.model.dto.ProductDto;
+import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -21,6 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -138,5 +140,96 @@ class ProductServiceTest {
                 .containsExactly("BOOK-001");
         verify(productRepository).findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort));
         verify(productRepository, never()).findAllByOrderByNameAsc();
+    }
+
+    @Test
+    void createProductSavesNewProductAndRejectsDuplicateSku() {
+        ProductForm form = ProductForm.builder()
+                .sku("  NEW-001 ")
+                .name("  Domain-Driven Design ")
+                .description("  Eric Evans ")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("150.5"))
+                .stockQuantity(7)
+                .build();
+
+        when(productRepository.findBySkuIgnoreCase("NEW-001")).thenReturn(Optional.empty());
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product saved = inv.getArgument(0);
+            saved.setId(10L);
+            return saved;
+        });
+
+        ProductDto created = productService.createProduct(form);
+
+        assertThat(created.getId()).isEqualTo(10L);
+        assertThat(created.getSku()).isEqualTo("NEW-001");
+        assertThat(created.getName()).isEqualTo("Domain-Driven Design");
+        assertThat(created.getDescription()).isEqualTo("Eric Evans");
+        assertThat(created.getPrice()).isEqualByComparingTo("150.50");
+
+        when(productRepository.findBySkuIgnoreCase("BOOK-001")).thenReturn(Optional.of(cleanCode));
+        ProductForm duplicateForm = ProductForm.builder()
+                .sku("BOOK-001")
+                .name("Duplicate")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("10.00"))
+                .stockQuantity(1)
+                .build();
+
+        assertThatThrownBy(() -> productService.createProduct(duplicateForm))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("BOOK-001");
+    }
+
+    @Test
+    void updateProductUpdatesFieldsAllowsSameSkuRejectsConflictingSkuAndHandlesNullDescription() {
+        ProductForm validUpdate = ProductForm.builder()
+                .sku(" BOOK-001 ")
+                .name(" Clean Code 2nd Ed ")
+                .description(null)
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("115.2"))
+                .stockQuantity(20)
+                .build();
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(cleanCode));
+        when(productRepository.findBySkuIgnoreCase("BOOK-001")).thenReturn(Optional.of(cleanCode));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductDto updated = productService.updateProduct(1L, validUpdate);
+
+        assertThat(updated.getName()).isEqualTo("Clean Code 2nd Ed");
+        assertThat(updated.getDescription()).isNull();
+        assertThat(updated.getPrice()).isEqualByComparingTo("115.20");
+        assertThat(updated.getStockQuantity()).isEqualTo(20);
+
+        ProductForm conflictingSku = ProductForm.builder()
+                .sku("ELEC-001")
+                .name("Clean Code")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("100.00"))
+                .stockQuantity(10)
+                .build();
+        when(productRepository.findBySkuIgnoreCase("ELEC-001")).thenReturn(Optional.of(headphones));
+
+        assertThatThrownBy(() -> productService.updateProduct(1L, conflictingSku))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ELEC-001");
+
+        when(productRepository.findById(404L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> productService.updateProduct(404L, validUpdate))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void deleteProductDeletesExistingOrThrowsWhenMissing() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(cleanCode));
+        productService.deleteProduct(1L);
+        verify(productRepository).delete(cleanCode);
+
+        when(productRepository.findById(404L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> productService.deleteProduct(404L))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 }

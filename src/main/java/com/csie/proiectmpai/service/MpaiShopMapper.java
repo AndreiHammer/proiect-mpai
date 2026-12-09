@@ -3,12 +3,15 @@ package com.csie.proiectmpai.service;
 import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.model.entity.*;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
+import com.csie.proiectmpai.model.enumtype.PromotionType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
+
+import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Component
 public class MpaiShopMapper {
@@ -55,11 +58,10 @@ public class MpaiShopMapper {
         if (cartItem.getProduct() == null
                 || cartItem.getProduct().getPrice() == null
                 || cartItem.getQuantity() == null) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            return scaleMoney(BigDecimal.ZERO);
         }
-        return cartItem.getProduct().getPrice()
-                .multiply(BigDecimal.valueOf(cartItem.getQuantity()))
-                .setScale(2, RoundingMode.HALF_UP);
+        return scaleMoney(cartItem.getProduct().getPrice()
+                .multiply(BigDecimal.valueOf(cartItem.getQuantity())));
     }
 
     public PromotionDto toPromotionDto(Promotion promotion) {
@@ -130,6 +132,62 @@ public class MpaiShopMapper {
                 .unitPrice(cartItem.getProduct().getPrice())
                 .quantity(cartItem.getQuantity())
                 .lineTotal(getLineTotal(cartItem))
+                .build();
+    }
+
+    public Product toProduct(ProductForm productForm) {
+        return Product.builder()
+                .sku(trimOrNull(productForm.getSku()))
+                .name(trimOrNull(productForm.getName()))
+                .description(trimOrNull(productForm.getDescription()))
+                .category(productForm.getCategory())
+                .price(scaleMoney(productForm.getPrice()))
+                .stockQuantity(productForm.getStockQuantity())
+                .build();
+    }
+
+    public ProductForm toProductForm(ProductDto productDto) {
+        return ProductForm.builder()
+                .id(productDto.getId())
+                .sku(productDto.getSku())
+                .name(productDto.getName())
+                .description(productDto.getDescription())
+                .category(productDto.getProductCategory())
+                .price(scaleMoney(productDto.getPrice()))
+                .stockQuantity(productDto.getStockQuantity())
+                .build();
+    }
+
+    public Promotion toPromotion(PromotionForm promotionForm) {
+        final BigDecimal discountValue = promotionForm.getType() == PromotionType.BUY_TWO_GET_ONE
+                ? null
+                : scaleMoney(promotionForm.getDiscountValue());
+
+        return Promotion.builder()
+                .name(trimOrNull(promotionForm.getName()))
+                .description(trimOrNull(promotionForm.getDescription()))
+                .type(promotionForm.getType())
+                .targetCategory(promotionForm.getTargetCategory())
+                .discountValue(discountValue)
+                .minOrderAmount(scaleMoney(promotionForm.getMinOrderAmount()))
+                .priority(promotionForm.getPriority())
+                .bundlePromotion(promotionForm.isBundlePromotion())
+                .active(promotionForm.isActive())
+                .build();
+    }
+
+    public PromotionForm toPromotionForm(PromotionDto promotion) {
+        return PromotionForm.builder()
+                .id(promotion.getId())
+                .name(promotion.getName())
+                .description(promotion.getDescription())
+                .type(promotion.getType())
+                .targetCategory(promotion.getTargetCategory())
+                .discountValue(promotion.getDiscountValue())
+                .minOrderAmount(promotion.getMinOrderAmount())
+                .priority(promotion.getPriority())
+                .bundlePromotion(promotion.isBundlePromotion())
+                .active(promotion.isActive())
                 .build();
     }
 

@@ -10,6 +10,10 @@ public final class Constants {
     public static final String VIEW_CART = "cart";
     public static final String VIEW_ORDERS = "orders";
     public static final String VIEW_ORDER_DETAIL = "order-detail";
+    public static final String VIEW_ADMIN_PRODUCTS = "admin/products";
+    public static final String VIEW_ADMIN_PROMOTIONS = "admin/promotions";
+    public static final String VIEW_ADMIN_AUDIT = "admin/audit";
+    public static final String VIEW_ERROR = "error";
     public static final String MODEL_PAGE = "page";
     public static final String MODEL_FILTER = "filter";
     public static final String MODEL_CART = "cart";
@@ -19,6 +23,14 @@ public final class Constants {
     public static final String MODEL_ORDERS = "orders";
     public static final String MODEL_ORDER = "order";
     public static final String MODEL_AUDIT_EVENTS = "auditEvents";
+    public static final String MODEL_PRODUCTS = "products";
+    public static final String MODEL_PRODUCT_FORM = "productForm";
+    public static final String MODEL_PROMOTIONS = "promotions";
+    public static final String MODEL_PROMOTION_FORM = "promotionForm";
+    public static final String MODEL_CATEGORIES = "categories";
+    public static final String MODEL_PROMOTION_TYPES = "promotionTypes";
+    public static final String MODEL_AUDIT_TYPES = "auditTypes";
+    public static final String MODEL_SELECTED_EVENT_TYPE = "selectedEventType";
     public static final String FLASH_SUCCESS = "successMessage";
     public static final String FLASH_ERROR = "errorMessage";
 

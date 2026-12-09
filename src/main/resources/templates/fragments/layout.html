@@ -25,9 +25,24 @@
             <a th:href="@{/orders}"
                th:classappend="${activePage == 'orders'} ? ' active' : ''"
                class="nav-link">Orders</a>
+            <a th:href="@{/admin/products}"
+               th:classappend="${activePage == 'admin'} ? ' active' : ''"
+               class="nav-link">Admin</a>
         </nav>
     </div>
 </header>
+
+<nav th:fragment="adminSubnav(activeTab)" class="admin-subnav" aria-label="Admin sections">
+    <a th:href="@{/admin/products}"
+       th:classappend="${activeTab == 'products'} ? ' active' : ''"
+       class="admin-tab">Products</a>
+    <a th:href="@{/admin/promotions}"
+       th:classappend="${activeTab == 'promotions'} ? ' active' : ''"
+       class="admin-tab">Promotions</a>
+    <a th:href="@{/admin/audit}"
+       th:classappend="${activeTab == 'audit'} ? ' active' : ''"
+       class="admin-tab">Audit Log</a>
+</nav>
 
 <div th:fragment="flash" class="flash-container">
     <div th:if="${successMessage != null}" class="alert alert-success" role="status" th:text="${successMessage}">Success</div>

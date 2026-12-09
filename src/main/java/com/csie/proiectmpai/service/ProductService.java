@@ -2,6 +2,7 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.CatalogFilterForm;
 import com.csie.proiectmpai.model.dto.ProductDto;
+import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.specification.*;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -16,7 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
+
+import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
 @Slf4j
@@ -30,17 +33,15 @@ public class ProductService {
         log.info("Fetching all products from catalog");
         final List<ProductDto> products = productRepository.findAllByOrderByNameAsc().stream()
                 .map(mpaiShopMapper::toProductDto)
-                .collect(Collectors.toList());
+                .toList();
         log.info("Fetched {} product(s) from catalog", products.size());
         return products;
     }
 
     @Transactional(readOnly = true)
     public ProductDto getProductById(Long productId) {
-        log.info("Fetching product by id={}", productId);
-        final ProductDto productDto = productRepository.findById(productId)
-                .map(mpaiShopMapper::toProductDto)
-                .orElseThrow(() -> new EntityNotFoundException("Product not found with id: " + productId));
+        final Product product = findProductOrThrow(productId);
+        final ProductDto productDto = mpaiShopMapper.toProductDto(product);
         log.info("Fetched product id={} (sku={})", productDto.getId(), productDto.getSku());
         return productDto;
     }
@@ -53,10 +54,61 @@ public class ProductService {
                 .findAll(finalSpec, Sort.by(Sort.Direction.ASC, Constants.PRODUCT_FIELD_NAME))
                 .stream()
                 .map(mpaiShopMapper::toProductDto)
-                .collect(Collectors.toList());
+                .toList();
 
         log.info("Catalog filtering returned {} product(s)", filteredProducts.size());
         return filteredProducts;
+    }
+
+    @Transactional
+    public ProductDto createProduct(ProductForm productForm) {
+        final String sku = trimOrNull(productForm.getSku());
+        ensureUniqueSku(sku, null);
+
+        final Product savedProduct = productRepository.save(mpaiShopMapper.toProduct(productForm));
+        log.info("Created product id={} (sku={})", savedProduct.getId(), savedProduct.getSku());
+
+        return mpaiShopMapper.toProductDto(savedProduct);
+    }
+
+    @Transactional
+    public ProductDto updateProduct(Long productId, ProductForm productForm) {
+        final Product foundProduct = findProductOrThrow(productId);
+        final String sku = trimOrNull(productForm.getSku());
+        ensureUniqueSku(sku, productId);
+
+        foundProduct.setSku(sku);
+        foundProduct.setName(trimOrNull(productForm.getName()));
+        foundProduct.setDescription(trimOrNull(productForm.getDescription()));
+        foundProduct.setCategory(productForm.getCategory());
+        foundProduct.setPrice(scaleMoney(productForm.getPrice()));
+        foundProduct.setStockQuantity(productForm.getStockQuantity());
+
+        final Product updatedProduct = productRepository.save(foundProduct);
+        log.info("Updated product id={} (sku={})", updatedProduct.getId(), updatedProduct.getSku());
+
+        return mpaiShopMapper.toProductDto(updatedProduct);
+    }
+
+    @Transactional
+    public void deleteProduct(Long productId) {
+        final Product foundProduct = findProductOrThrow(productId);
+        productRepository.delete(foundProduct);
+        log.info("Deleted product id={} (sku={})", foundProduct.getId(), foundProduct.getSku());
+    }
+
+    private Product findProductOrThrow(Long productId) {
+        log.info("Fetching product by id={}", productId);
+        return productRepository.findById(productId)
+                .orElseThrow(() -> new EntityNotFoundException("Product not found with id: " + productId));
+    }
+
+    private void ensureUniqueSku(String sku, Long excludedProductId) {
+        productRepository.findBySkuIgnoreCase(sku).ifPresent(existing -> {
+            if (!existing.getId().equals(excludedProductId)) {
+                throw new IllegalArgumentException("A product with SKU '" + sku + "' already exists");
+            }
+        });
     }
 
     private static Specification<Product> applySpecificationRules(CatalogFilterForm filter) {

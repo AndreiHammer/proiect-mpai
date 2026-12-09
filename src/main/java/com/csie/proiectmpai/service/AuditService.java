@@ -55,4 +55,12 @@ public class AuditService {
         log.debug("Fetched {} audit events of type {}", events.size(), eventType);
         return events;
     }
+
+    @Transactional(readOnly = true)
+    public List<AuditEventDto> getCustomerEventsForOrder(String orderNumber) {
+        return auditEventRepository.findByOrderNumberOrderByCreatedAtDescIdDesc(orderNumber).stream()
+                .filter(auditEvent -> auditEvent.getEventType() != AuditEventType.LOW_STOCK_ALERT)
+                .map(mpaiShopMapper::toAuditEventDto)
+                .toList();
+    }
 }

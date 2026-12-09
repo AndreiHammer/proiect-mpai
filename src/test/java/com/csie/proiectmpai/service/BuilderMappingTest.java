@@ -6,7 +6,9 @@ import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.dto.OrderItemDto;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.ProductDto;
+import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
@@ -229,5 +231,47 @@ class BuilderMappingTest {
         assertThat(auditDto.getEventType()).isEqualTo(AuditEventType.ORDER_CREATED);
         assertThat(auditDto.getOrderNumber()).isEqualTo("ORD-9");
         assertThat(auditDto.getMessage()).isEqualTo("Order placed");
+    }
+
+    @Test
+    void mapperMapsProductAndPromotionFormsBothWays() {
+        ProductForm productForm = ProductForm.builder()
+                .sku("  HOME-009 ")
+                .name("  Desk Organizer ")
+                .description(null)
+                .category(ProductCategory.HOME)
+                .price(new BigDecimal("49.9"))
+                .stockQuantity(12)
+                .build();
+
+        Product product = mapper.toProduct(productForm);
+        assertThat(product.getSku()).isEqualTo("HOME-009");
+        assertThat(product.getName()).isEqualTo("Desk Organizer");
+        assertThat(product.getPrice()).isEqualByComparingTo("49.90");
+
+        ProductForm roundTripProduct = mapper.toProductForm(mapper.toProductDto(product));
+        assertThat(roundTripProduct.getSku()).isEqualTo("HOME-009");
+        assertThat(roundTripProduct.getCategory()).isEqualTo(ProductCategory.HOME);
+
+        PromotionForm promoForm = PromotionForm.builder()
+                .name("  2+1 Books  ")
+                .type(PromotionType.BUY_TWO_GET_ONE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountValue(new BigDecimal("10.00"))
+                .minOrderAmount(null)
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        Promotion promo = mapper.toPromotion(promoForm);
+        assertThat(promo.getName()).isEqualTo("2+1 Books");
+        assertThat(promo.getDiscountValue()).isNull();
+        assertThat(promo.getMinOrderAmount()).isNull();
+
+        PromotionForm roundTripPromo = mapper.toPromotionForm(mapper.toPromotionDto(promo));
+        assertThat(roundTripPromo.getName()).isEqualTo("2+1 Books");
+        assertThat(roundTripPromo.getType()).isEqualTo(PromotionType.BUY_TWO_GET_ONE);
+        assertThat(roundTripPromo.getPriority()).isEqualTo(1);
     }
 }

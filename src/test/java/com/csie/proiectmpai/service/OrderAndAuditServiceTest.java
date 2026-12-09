@@ -195,6 +195,9 @@ class OrderAndAuditServiceTest {
 
         assertThat(auditService.getEventsByType(null)).hasSize(2);
         assertThat(auditService.getEventsForOrder("ORD-100")).hasSize(2);
+        assertThat(auditService.getCustomerEventsForOrder("ORD-100"))
+                .extracting(AuditEventDto::getEventType)
+                .containsExactly(AuditEventType.ORDER_CREATED);
         assertThat(auditService.getEventsByType(AuditEventType.LOW_STOCK_ALERT))
                 .extracting(AuditEventDto::getEventType)
                 .containsExactly(AuditEventType.LOW_STOCK_ALERT);

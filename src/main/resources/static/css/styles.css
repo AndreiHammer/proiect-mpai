@@ -734,3 +734,94 @@ body {
     margin: 0;
     font-size: 0.92rem;
 }
+
+.admin-subnav {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.admin-tab {
+    padding: 0.45rem 0.9rem;
+    border-radius: 6px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.admin-tab.active {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+.admin-layout {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (max-width: 960px) {
+    .admin-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.admin-layout .card h2 {
+    margin: 0 0 1rem;
+}
+
+.checkbox-row {
+    display: flex;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.inline-actions {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.badge-inactive {
+    background-color: var(--secondary-bg);
+    color: var(--muted);
+}
+
+.badge-low-stock {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+.audit-filter-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.audit-filter-form .form-field {
+    min-width: 240px;
+}
+
+.error-card {
+    max-width: 560px;
+    margin: 2rem auto;
+}
+
+.error-code {
+    font-size: 2.5rem;
+    font-weight: 800;
+    color: var(--primary);
+    margin-bottom: 0.25rem;
+}
+
+.error-actions {
+    justify-content: center;
+}

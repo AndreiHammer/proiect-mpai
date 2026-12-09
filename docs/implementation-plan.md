@@ -45,7 +45,8 @@ com.csie.proiectmpai
 │   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
 │   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE, POST checkout)
 │   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
-│   └── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
+│   ├── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
+│   └── AdminRestController.java     # [Done] /api/mpai/shop/admin endpoints (products, promotions, audit)
 ├── model                          # Domain layer (Java classes + enums only, NO records)
 │   ├── entity                     # JPA entities extending BaseEntity (NO @Data)
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
@@ -62,7 +63,7 @@ com.csie.proiectmpai
 │   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
 │   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Done]
 │   │   │   OrderEvent.java
-│   │   └── ProductForm.java, PromotionForm.java                                     # [Phase 5]
+│   │   └── ProductForm.java, PromotionForm.java                                     # [Done]
 │   ├── enumtype                   # Domain enums
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
@@ -93,17 +94,17 @@ com.csie.proiectmpai
     │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
     │   ├── CartController.java    # [Done] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
     │   ├── OrderController.java   # [Done] GET /orders, GET /orders/{id}, POST /orders/{id}/action
-    │   └── AdminController.java   # [Phase 5]
-    └── advice                     # [Phase 5] GlobalModelAttributes, GlobalExceptionHandler
+    │   └── AdminController.java   # [Done] GET/POST /admin/products, /admin/promotions, GET /admin/audit
+    └── advice                     # [Done] GlobalModelAttributes, GlobalExceptionHandler
 ```
 
 ### Web UI (`src/main/resources`)
-- `templates/fragments/layout.html` — **[Done]** shared head, navbar with Catalog / Cart count badge / Orders links, flash alerts fragment, footer *(will expand with Admin links in Phase 5)*.
+- `templates/fragments/layout.html` — **[Done]** shared head, navbar with Catalog / Cart count badge / Orders / Admin links, `adminSubnav` fragment, flash alerts, footer.
 - `templates/catalog.html` — **[Done]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
 - `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet.
 - `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
-- `templates/orders.html` & `templates/order-detail.html` — **[Done]** order list + dynamic actions permitted by `State` + order audit timeline *(Phase 5 filters `LOW_STOCK_ALERT` out of `order-detail.html` so internal stock alerts are Admin-only)*.
-- `templates/admin/products.html`, `admin/promotions.html` & `admin/audit.html` — **[Phase 5]** product management, configurable promotions, and full Admin-only audit/low-stock event log.
+- `templates/orders.html` & `templates/order-detail.html` — **[Done]** order list + dynamic actions permitted by `State` + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
+- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done]** product management, configurable promotions, full Admin-only audit/low-stock event log, and friendly error page.
 
 ---
 
@@ -206,17 +207,18 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Seed data: `003-seed-demo-orders.yaml` Liquibase changelog (no `DemoOrderSeeder` class).
   - Presentation & UI: `OrderController` (`/orders`, `/orders/{id}`, `/orders/{id}/action`), `CartController` `POST /cart/checkout`, `OrderRestController` (`/api/mpai/shop/orders/**`), `CartRestController` `POST /api/mpai/shop/cart/checkout`, `orders.html`, `order-detail.html`, checkout form in `cart.html`, `Orders` navbar link.
   - Tests: `OrderStateTest`, `OrderObserverTest`, `OrderAndAuditServiceTest`, `BuilderMappingTest` (order & audit mapping), `CheckoutFacadeIntegrationTest`, `OrderControllerTest` (MVC + REST), `ProiectMpaiApplicationTests` (demo order seed counts).
-- [ ] **Phase 5 — Vertical Slice 4: Admin Panel, Exception Handling & Final Polish**
-  - Forms & validation: `ProductForm`, `PromotionForm` (Bean Validation annotations including `@DecimalMin`, `@Min`, `@NotBlank`).
-  - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
-  - Audit visibility split: keep customer-facing order status history (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `ORDER_CANCELLED`) on `order-detail.html` while filtering out internal `LOW_STOCK_ALERT` events; expose the full filterable audit log (including `LOW_STOCK_ALERT` and `SYSTEM_INIT`) exclusively on `/admin/audit` (`admin/audit.html`).
-  - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, final `styles.css` polish, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, browser verification on `h2` & `postgres`, and Jib + Docker Compose validation.
+- [x] **Phase 5 — Vertical Slice 4: Admin Panel, Exception Handling & Final Polish** *(Completed)*
+  - Forms & validation: `ProductForm`, `PromotionForm` (Bean Validation annotations including `@DecimalMin`, `@Min`, `@NotBlank`, plus cross-field `@AssertTrue` checks).
+  - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `ShopUtils` (`trimOrNull`, `scaleMoney`), `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `AdminRestController` (`/api/mpai/shop/admin/**`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
+  - Audit visibility split: `AuditService.getCustomerEventsForOrder(...)` keeps customer-facing order status history (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `ORDER_CANCELLED`) on `order-detail.html` while filtering out internal `LOW_STOCK_ALERT` events; `/admin/audit` (`admin/audit.html`) exposes the full filterable audit log (including `LOW_STOCK_ALERT` and `SYSTEM_INIT`).
+  - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, `error.html`, `styles.css` polish, `FormValidationTest`, `ProductServiceTest` (Admin CRUD), `PromotionServiceAdminTest`, `BuilderMappingTest`, `AdminControllerTest`, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, and manual UI/API verification.
 - [ ] **Phase 6 (Optional) — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
   - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
   - **Database Schema & Entities (Liquibase migration):** Split into `004-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `005-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
   - **Repositories & Services:** Add `UserRepository`, `CustomUserDetailsService` (`UserDetailsService`), and `UserService` (registration + password encoding). Scope `CartItemRepository` (`findByUserIdAndProductId`, `findAllByUserIdOrderByIdAsc`, `getTotalQuantityByUserId`, `deleteAllByUserId`) and `CustomerOrderRepository` (`findAllByUserIdOrderByCreatedAtDesc`, `findByIdAndUserId`). Update `CartService`, `CheckoutFacade`, and `OrderService` to operate on the authenticated user and enforce ownership checks (customers can only access their own cart/orders; admins can manage all orders).
+  - **Role-Based Order Actions (`State` + Authorization):** Restrict `OrderAction` execution by role so `CUSTOMER` users can only perform `PAY` and `CANCEL` on their own orders, while only `ADMIN` users can perform `SHIP` and `DELIVER` (enforced in `OrderService` / `OrderController` with `AccessDeniedException` on unauthorized actions, and reflected in `allowedActions` on `order-detail.html` so customers never see `Ship Order` / `Mark as Delivered` buttons).
   - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Add `AuthController` (`/login`, `/register`) with `RegistrationForm` (Bean Validation), `templates/login.html`, and `templates/register.html`. Update `fragments/layout.html` with `sec:authorize` for role-aware navigation (Login/Register vs. username, Logout, personal Cart badge, Admin links). Update `CartController`, `OrderController`, and optional REST controllers in `api/` to resolve the current user via `@AuthenticationPrincipal` and include CSRF tokens in POST forms.
-  - **Tests:** Add `SecurityConfigTest` / `AuthControllerTest` (role-based access control, 403 for `CUSTOMER` on `/admin/**`, login/registration flows with `@WithMockUser` and CSRF) and multi-user isolation tests in `CartServiceTest` & `OrderControllerTest` verifying separate carts and orders per customer.
+  - **Tests:** Add `SecurityConfigTest` / `AuthControllerTest` (role-based access control, 403 for `CUSTOMER` on `/admin/**` and on `SHIP`/`DELIVER` order actions, login/registration flows with `@WithMockUser` and CSRF) and multi-user isolation tests in `CartServiceTest` & `OrderControllerTest` verifying separate carts and orders per customer.
 
 ---
 
