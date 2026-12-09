@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Order ' + ${order.orderNumber})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('orders')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <div class="back-link-row">
+        <a th:href="@{/orders}" class="promo-cart-link">&larr; Back to Orders</a>
+    </div>
+
+    <section class="page-header order-detail-header">
+        <div>
+            <div class="order-title-row">
+                <h1 th:text="${order.orderNumber}">ORD-0001</h1>
+                <span class="badge"
+                      th:classappend="' status-' + ${#strings.toLowerCase(order.orderStatus.name())}"
+                      th:text="${order.orderStatus.displayName}">New</span>
+            </div>
+            <p class="subtitle"
+               th:text="${order.createdAt != null ? 'Placed on ' + #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : 'Order details'}">
+                Placed on 2026-12-09 19:00
+            </p>
+        </div>
+    </section>
+
+    <section class="cart-layout">
+        <div class="order-main-column">
+            <div class="card">
+                <h2>Order Items</h2>
+                <div class="table-wrapper">
+                    <table class="cart-table">
+                        <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Unit Price</th>
+                            <th>Quantity</th>
+                            <th>Line Total</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="item : ${order.items}">
+                            <td class="cart-product-name" th:text="${item.productName}">Product Name</td>
+                            <td th:text="${#numbers.formatDecimal(item.unitPrice, 1, 2) + ' RON'}">0.00 RON</td>
+                            <td th:text="${item.quantity}">1</td>
+                            <td class="cart-line-total"
+                                th:text="${#numbers.formatDecimal(item.lineTotal, 1, 2) + ' RON'}">0.00 RON</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Audit Timeline</h2>
+                <p th:if="${#lists.isEmpty(auditEvents)}" class="no-discounts">
+                    No audit events recorded for this order yet.
+                </p>
+                <ul th:unless="${#lists.isEmpty(auditEvents)}" class="audit-timeline">
+                    <li th:each="event : ${auditEvents}" class="audit-timeline-item">
+                        <div class="audit-timeline-meta">
+                            <span class="badge badge-category" th:text="${event.eventType.displayName}">Event</span>
+                            <span class="sku"
+                                  th:text="${event.createdAt != null ? #temporals.format(event.createdAt, 'yyyy-MM-dd HH:mm') : ''}">
+                                2026-12-09 19:00
+                            </span>
+                        </div>
+                        <p class="audit-timeline-message" th:text="${event.message}">Message</p>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <aside class="cart-sidebar">
+            <div class="card">
+                <h2>Lifecycle Actions</h2>
+                <p th:if="${#lists.isEmpty(order.allowedActions)}" class="no-discounts">
+                    No further actions available for a
+                    <strong th:text="${order.orderStatus.displayName}">Delivered</strong> order.
+                </p>
+                <div th:unless="${#lists.isEmpty(order.allowedActions)}" class="order-actions-list">
+                    <form th:each="action : ${order.allowedActions}"
+                          th:action="@{/orders/{id}/action(id=${order.id})}"
+                          method="post">
+                        <input type="hidden" name="action" th:value="${action.name()}">
+                        <button type="submit"
+                                class="btn btn-block"
+                                th:classappend="${action.name() == 'CANCEL'} ? ' btn-danger' : ' btn-primary'"
+                                th:text="${action.displayName}">Action</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card summary-card">
+                <h2>Order Summary</h2>
+                <div class="summary-row">
+                    <span>Subtotal</span>
+                    <strong th:text="${#numbers.formatDecimal(order.subtotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                </div>
+
+                <div th:if="${order.appliedPromotionsSummary != null}" class="discounts-section">
+                    <h3>Applied Promotions</h3>
+                    <p class="promo-summary-text" th:text="${order.appliedPromotionsSummary}">Promotions</p>
+                </div>
+
+                <div class="summary-row summary-discount">
+                    <span>Total Discount</span>
+                    <strong th:text="${'-' + #numbers.formatDecimal(order.totalDiscount, 1, 2) + ' RON'}">-0.00 RON</strong>
+                </div>
+
+                <div class="summary-row summary-total">
+                    <span>Final Total</span>
+                    <strong th:text="${#numbers.formatDecimal(order.finalTotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Customer &amp; Shipping</h2>
+                <dl class="customer-details">
+                    <dt>Name</dt>
+                    <dd th:text="${order.customerName}">Andrei Popescu</dd>
+                    <dt>Email</dt>
+                    <dd th:text="${order.customerEmail}">andrei@example.com</dd>
+                    <dt>Shipping Address</dt>
+                    <dd th:text="${order.shippingAddress}">Str. Dorobanți nr. 15</dd>
+                </dl>
+            </div>
+        </aside>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

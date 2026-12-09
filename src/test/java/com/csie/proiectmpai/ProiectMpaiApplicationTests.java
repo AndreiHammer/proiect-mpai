@@ -22,11 +22,15 @@ class ProiectMpaiApplicationTests {
         Integer exclusivePromotions = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM promotions WHERE is_bundle_promotion = FALSE", Integer.class);
         Integer auditCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM audit_events", Integer.class);
+        Integer orderCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM customer_orders", Integer.class);
+        Integer orderItemCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class);
 
         assertThat(productCount).isEqualTo(10);
         assertThat(promotionCount).isEqualTo(5);
         assertThat(bundlePromotions).isEqualTo(4);
         assertThat(exclusivePromotions).isEqualTo(1);
-        assertThat(auditCount).isEqualTo(1);
+        assertThat(auditCount).isEqualTo(6);
+        assertThat(orderCount).isEqualTo(3);
+        assertThat(orderItemCount).isEqualTo(6);
     }
 }

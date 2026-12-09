@@ -1,17 +1,27 @@
 package com.csie.proiectmpai.service;
 
+import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.CartItemDto;
+import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.dto.OrderItemDto;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.entity.CartItem;
+import com.csie.proiectmpai.model.entity.CustomerOrder;
+import com.csie.proiectmpai.model.entity.OrderItem;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.enumtype.OrderAction;
+import com.csie.proiectmpai.model.enumtype.OrderStatus;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -163,5 +173,61 @@ class BuilderMappingTest {
         assertThat(dto.getPriority()).isEqualTo(3);
         assertThat(dto.isBundlePromotion()).isTrue();
         assertThat(dto.isActive()).isTrue();
+    }
+
+    @Test
+    void mapperMapsOrderOrderItemAndAuditEventToDtos() {
+        Product book = Product.builder()
+                .id(1L)
+                .sku("BOOK-001")
+                .name("Clean Code")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("100.00"))
+                .stockQuantity(15)
+                .build();
+        CartItem cartItem = CartItem.builder().product(book).quantity(2).build();
+
+        OrderItem orderItem = mapper.toOrderItem(cartItem);
+        assertThat(orderItem.getProductId()).isEqualTo(1L);
+        assertThat(orderItem.getProductName()).isEqualTo("Clean Code");
+        assertThat(orderItem.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(orderItem.getQuantity()).isEqualTo(2);
+        assertThat(orderItem.getLineTotal()).isEqualByComparingTo("200.00");
+
+        CustomerOrder order = CustomerOrder.builder()
+                .id(9L)
+                .orderNumber("ORD-9")
+                .customerName("Andrei")
+                .customerEmail("andrei@example.com")
+                .shippingAddress("Bucuresti")
+                .status(OrderStatus.NEW)
+                .subtotal(new BigDecimal("200.00"))
+                .totalDiscount(new BigDecimal("20.00"))
+                .finalTotal(new BigDecimal("180.00"))
+                .appliedPromotionsSummary("Promo (-20.00 RON)")
+                .build();
+        order.addItem(orderItem);
+
+        OrderDto orderDto = mapper.toOrderDto(order, List.of(OrderAction.PAY, OrderAction.CANCEL));
+        assertThat(orderDto.getOrderNumber()).isEqualTo("ORD-9");
+        assertThat(orderDto.getOrderStatus()).isEqualTo(OrderStatus.NEW);
+        assertThat(orderDto.getFinalTotal()).isEqualByComparingTo("180.00");
+        assertThat(orderDto.getItems()).hasSize(1);
+        assertThat(orderDto.getAllowedActions()).containsExactly(OrderAction.PAY, OrderAction.CANCEL);
+
+        OrderItemDto itemDto = orderDto.getItems().getFirst();
+        assertThat(itemDto.getProductName()).isEqualTo("Clean Code");
+
+        AuditEvent auditEvent = AuditEvent.builder()
+                .id(4L)
+                .eventType(AuditEventType.ORDER_CREATED)
+                .orderNumber("ORD-9")
+                .message("Order placed")
+                .build();
+        AuditEventDto auditDto = mapper.toAuditEventDto(auditEvent);
+        assertThat(auditDto.getId()).isEqualTo(4L);
+        assertThat(auditDto.getEventType()).isEqualTo(AuditEventType.ORDER_CREATED);
+        assertThat(auditDto.getOrderNumber()).isEqualTo("ORD-9");
+        assertThat(auditDto.getMessage()).isEqualTo("Order placed");
     }
 }

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Orders')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('orders')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <section class="page-header">
+        <div>
+            <h1>Orders</h1>
+            <p class="subtitle">Track placed orders and manage their lifecycle status.</p>
+        </div>
+    </section>
+
+    <section th:if="${#lists.isEmpty(orders)}" class="card empty-state">
+        <h2>No orders yet</h2>
+        <p>Add items to your cart and complete checkout to place your first order.</p>
+        <a th:href="@{/catalog}" class="btn btn-primary">Browse Catalog</a>
+    </section>
+
+    <section th:unless="${#lists.isEmpty(orders)}" class="card">
+        <div class="table-wrapper">
+            <table class="cart-table orders-table">
+                <thead>
+                <tr>
+                    <th>Order #</th>
+                    <th>Customer</th>
+                    <th>Date</th>
+                    <th>Items</th>
+                    <th>Status</th>
+                    <th>Total</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="order : ${orders}">
+                    <td>
+                        <a th:href="@{/orders/{id}(id=${order.id})}"
+                           class="order-link"
+                           th:text="${order.orderNumber}">ORD-0001</a>
+                    </td>
+                    <td>
+                        <div class="cart-product-name" th:text="${order.customerName}">Customer</div>
+                        <div class="sku" th:text="${order.customerEmail}">email@example.com</div>
+                    </td>
+                    <td th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">
+                        2026-12-09 19:00
+                    </td>
+                    <td th:text="${#lists.size(order.items) + ' item(s)'}">0 item(s)</td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="' status-' + ${#strings.toLowerCase(order.orderStatus.name())}"
+                              th:text="${order.orderStatus.displayName}">New</span>
+                    </td>
+                    <td>
+                        <div class="cart-line-total"
+                             th:text="${#numbers.formatDecimal(order.finalTotal, 1, 2) + ' RON'}">0.00 RON</div>
+                        <div th:if="${order.totalDiscount != null and order.totalDiscount.signum() > 0}"
+                             class="discount-type"
+                             th:text="${'Saved ' + #numbers.formatDecimal(order.totalDiscount, 1, 2) + ' RON'}">
+                            Saved 0.00 RON
+                        </div>
+                    </td>
+                    <td>
+                        <a th:href="@{/orders/{id}(id=${order.id})}" class="btn btn-secondary btn-sm">View</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,195 @@
+package com.csie.proiectmpai.service;
+
+import com.csie.proiectmpai.model.dto.*;
+import com.csie.proiectmpai.model.entity.CartItem;
+import com.csie.proiectmpai.model.entity.CustomerOrder;
+import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.repository.CartItemRepository;
+import com.csie.proiectmpai.repository.CustomerOrderRepository;
+import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.service.observer.OrderEventPublisher;
+import com.csie.proiectmpai.service.state.OrderStateResolver;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CheckoutFacade {
+    private final CartItemRepository cartItemRepository;
+    private final ProductRepository productRepository;
+    private final PromotionService promotionService;
+    private final CustomerOrderRepository customerOrderRepository;
+    private final OrderStateResolver orderStateResolver;
+    private final OrderEventPublisher orderEventPublisher;
+    private final MpaiShopMapper mpaiShopMapper;
+
+    @Transactional
+    public OrderDto placeOrder(CheckoutForm checkoutForm) {
+        validateCheckoutForm(checkoutForm);
+
+        final List<CartItem> cartItems = loadAndValidateCartItems();
+        final PricingBreakdown pricingBreakdown = calculatePricing(cartItems);
+        final CustomerOrder savedOrder = createAndSaveOrder(checkoutForm, cartItems, pricingBreakdown);
+        final List<ProductDto> affectedProducts = decrementStockAndCollectAffectedProducts(cartItems);
+
+        cartItemRepository.deleteAll();
+        publishOrderCreatedEvent(savedOrder, affectedProducts);
+
+        log.info("Order {} placed for '{}' with {} item(s), total={} RON",
+                savedOrder.getOrderNumber(),
+                savedOrder.getCustomerName(),
+                cartItems.size(),
+                savedOrder.getFinalTotal());
+
+        return mpaiShopMapper.toOrderDto(savedOrder, orderStateResolver.getAllowedActions(savedOrder.getStatus()));
+    }
+
+    private void validateCheckoutForm(CheckoutForm checkoutForm) {
+        if (checkoutForm == null) {
+            throw new IllegalArgumentException("Checkout form must not be null");
+        }
+    }
+
+    private List<CartItem> loadAndValidateCartItems() {
+        final List<CartItem> cartItems = cartItemRepository.findAllByOrderByIdAsc();
+        if (cartItems.isEmpty()) {
+            throw new IllegalStateException("Cannot place an order with an empty cart");
+        }
+
+        for (CartItem cartItem : cartItems) {
+            validateCartItem(cartItem);
+        }
+        return cartItems;
+    }
+
+    private void validateCartItem(CartItem cartItem) {
+        if (cartItem.getQuantity() == null || cartItem.getQuantity() <= 0) {
+            throw new IllegalStateException("Cart item quantity must be greater than 0");
+        }
+
+        final Product product = cartItem.getProduct();
+        if (product == null) {
+            throw new IllegalStateException("Cart item references a missing product");
+        }
+
+        final int availableStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
+        if (availableStock < cartItem.getQuantity()) {
+            log.warn("Checkout rejected for '{}' (productId={}): requested={}, available={}",
+                    product.getName(), product.getId(), cartItem.getQuantity(), availableStock);
+            throw new IllegalStateException(String.format(
+                    "Insufficient stock for '%s': requested %d, available %d",
+                    product.getName(), cartItem.getQuantity(), availableStock));
+        }
+    }
+
+    private PricingBreakdown calculatePricing(List<CartItem> cartItems) {
+        final List<PricingLineItem> pricingLineItems = cartItems.stream()
+                .map(mpaiShopMapper::toPricingLineItem)
+                .toList();
+
+        final BigDecimal subtotal = pricingLineItems.stream()
+                .map(PricingLineItem::getLineTotal)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        final PricingContext pricingContext = PricingContext.builder()
+                .items(pricingLineItems)
+                .subtotal(subtotal)
+                .build();
+
+        return promotionService.calculatePricing(pricingContext);
+    }
+
+    private CustomerOrder createAndSaveOrder(
+            CheckoutForm checkoutForm,
+            List<CartItem> cartItems,
+            PricingBreakdown pricingBreakdown) {
+
+        final CustomerOrder order = CustomerOrder.builder()
+                .orderNumber(generateUniqueOrderNumber())
+                .customerName(trimOrNull(checkoutForm.getCustomerName()))
+                .customerEmail(trimOrNull(checkoutForm.getCustomerEmail()))
+                .shippingAddress(trimOrNull(checkoutForm.getShippingAddress()))
+                .status(OrderStatus.NEW)
+                .subtotal(pricingBreakdown.getSubtotal())
+                .totalDiscount(pricingBreakdown.getTotalDiscount())
+                .finalTotal(pricingBreakdown.getFinalTotal())
+                .appliedPromotionsSummary(formatAppliedPromotionsSummary(pricingBreakdown.getAppliedDiscounts()))
+                .build();
+
+        for (CartItem cartItem : cartItems) {
+            order.addItem(mpaiShopMapper.toOrderItem(cartItem));
+        }
+
+        return customerOrderRepository.save(order);
+    }
+
+    private List<ProductDto> decrementStockAndCollectAffectedProducts(List<CartItem> cartItems) {
+        final List<ProductDto> affectedProducts = new ArrayList<>();
+        for (CartItem cartItem : cartItems) {
+            final Product product = cartItem.getProduct();
+            final int currentStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
+            product.setStockQuantity(currentStock - cartItem.getQuantity());
+            productRepository.save(product);
+            affectedProducts.add(mpaiShopMapper.toProductDto(product));
+        }
+        return affectedProducts;
+    }
+
+    private void publishOrderCreatedEvent(CustomerOrder savedOrder, List<ProductDto> affectedProducts) {
+        orderEventPublisher.publish(OrderEvent.builder()
+                .eventType(AuditEventType.ORDER_CREATED)
+                .orderNumber(savedOrder.getOrderNumber())
+                .previousStatus(null)
+                .newStatus(savedOrder.getStatus())
+                .message(String.format("Order %s placed by %s (total: %s RON)",
+                        savedOrder.getOrderNumber(), savedOrder.getCustomerName(), savedOrder.getFinalTotal()))
+                .affectedProducts(affectedProducts)
+                .build());
+    }
+
+    private String generateUniqueOrderNumber() {
+        final String datePart = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String candidate;
+        do {
+            final String randomSuffix = UUID.randomUUID().toString()
+                    .replace("-", "")
+                    .substring(0, 4)
+                    .toUpperCase();
+            candidate = "ORD-" + datePart + "-" + randomSuffix;
+        } while (customerOrderRepository.existsByOrderNumber(candidate));
+        return candidate;
+    }
+
+    private String formatAppliedPromotionsSummary(List<AppliedDiscountDto> appliedDiscounts) {
+        if (appliedDiscounts == null || appliedDiscounts.isEmpty()) {
+            return null;
+        }
+        final String summary = appliedDiscounts.stream()
+                .map(discount -> String.format("%s (-%s RON)",
+                        discount.getPromotionName(),
+                        discount.getDiscountAmount()))
+                .collect(Collectors.joining("; "));
+        return summary.length() > 1000 ? summary.substring(0, 1000) : summary;
+    }
+
+    private String trimOrNull(String value) {
+        return value == null ? null : value.trim();
+    }
+}

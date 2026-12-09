@@ -581,3 +581,156 @@ body {
     flex-direction: column;
     gap: 0.4rem;
 }
+
+.form-field textarea {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    background: #ffffff;
+    color: var(--text);
+    resize: vertical;
+}
+
+.checkout-card h2,
+.order-main-column .card h2,
+.cart-sidebar .card h2 {
+    margin: 0 0 1rem;
+}
+
+.checkout-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.field-error {
+    color: var(--danger-text);
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+.btn-block {
+    width: 100%;
+    text-align: center;
+}
+
+.order-link {
+    color: var(--primary);
+    font-weight: 700;
+    text-decoration: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.order-link:hover {
+    text-decoration: underline;
+}
+
+.status-new {
+    background-color: #dbeafe;
+    color: #1e40af;
+}
+
+.status-paid {
+    background-color: #e0e7ff;
+    color: #3730a3;
+}
+
+.status-shipped {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+.status-delivered {
+    background-color: var(--success-bg);
+    color: var(--success-text);
+}
+
+.status-cancelled {
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.back-link-row {
+    margin-bottom: 0.75rem;
+}
+
+.order-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.order-main-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.order-actions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.promo-summary-text {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+
+.customer-details {
+    margin: 0;
+    display: grid;
+    gap: 0.25rem;
+}
+
+.customer-details dt {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-top: 0.4rem;
+}
+
+.customer-details dt:first-child {
+    margin-top: 0;
+}
+
+.customer-details dd {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.audit-timeline {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.audit-timeline-item {
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-timeline-item:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.audit-timeline-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.audit-timeline-message {
+    margin: 0;
+    font-size: 0.92rem;
+}

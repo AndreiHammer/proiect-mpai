@@ -1,11 +1,11 @@
 package com.csie.proiectmpai.api;
 
-import com.csie.proiectmpai.model.dto.AddToCartRequestDto;
-import com.csie.proiectmpai.model.dto.CartSummaryDto;
-import com.csie.proiectmpai.model.dto.UpdateCartItemRequestDto;
+import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.service.CartService;
+import com.csie.proiectmpai.service.CheckoutFacade;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,6 +16,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CartRestController {
     private final CartService cartService;
+    private final CheckoutFacade checkoutFacade;
 
     @GetMapping("/cart")
     public ResponseEntity<CartSummaryDto> getCart() {
@@ -39,6 +40,12 @@ public class CartRestController {
                                                          @Valid @RequestBody UpdateCartItemRequestDto request) {
         cartService.updateQuantity(cartItemId, request.getQuantity());
         return ResponseEntity.ok(cartService.getCartSummary());
+    }
+
+    @PostMapping("/cart/checkout")
+    public ResponseEntity<OrderDto> checkout(@Valid @RequestBody CheckoutForm checkFromRequest) {
+        final OrderDto createdOrder = checkoutFacade.placeOrder(checkFromRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(createdOrder);
     }
 
     @DeleteMapping("/cart/items/{cartItemId}")

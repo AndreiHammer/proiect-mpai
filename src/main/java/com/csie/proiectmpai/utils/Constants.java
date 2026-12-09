@@ -8,11 +8,17 @@ public final class Constants {
     // View & Model attributes
     public static final String VIEW_CATALOG = "catalog";
     public static final String VIEW_CART = "cart";
+    public static final String VIEW_ORDERS = "orders";
+    public static final String VIEW_ORDER_DETAIL = "order-detail";
     public static final String MODEL_PAGE = "page";
     public static final String MODEL_FILTER = "filter";
     public static final String MODEL_CART = "cart";
     public static final String MODEL_CART_COUNT = "cartCount";
     public static final String MODEL_ACTIVE_PROMOTIONS = "activePromotions";
+    public static final String MODEL_CHECKOUT_FORM = "checkoutForm";
+    public static final String MODEL_ORDERS = "orders";
+    public static final String MODEL_ORDER = "order";
+    public static final String MODEL_AUDIT_EVENTS = "auditEvents";
     public static final String FLASH_SUCCESS = "successMessage";
     public static final String FLASH_ERROR = "errorMessage";
 

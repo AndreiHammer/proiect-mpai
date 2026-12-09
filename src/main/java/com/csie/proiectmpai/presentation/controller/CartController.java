@@ -1,13 +1,19 @@
 package com.csie.proiectmpai.presentation.controller;
 
 import com.csie.proiectmpai.model.dto.CartSummaryDto;
+import com.csie.proiectmpai.model.dto.CheckoutForm;
+import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.service.CartService;
+import com.csie.proiectmpai.service.CheckoutFacade;
 import com.csie.proiectmpai.service.PromotionService;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
@@ -19,14 +25,39 @@ public class CartController {
 
     private final CartService cartService;
     private final PromotionService promotionService;
+    private final CheckoutFacade checkoutFacade;
 
     @GetMapping("/cart")
     public ModelAndView showCart() {
+        return buildCartModelAndView(new CheckoutForm());
+    }
+
+    @PostMapping("/cart/checkout")
+    public ModelAndView checkout(@Valid @ModelAttribute(Constants.MODEL_CHECKOUT_FORM) CheckoutForm checkoutForm,
+                                 BindingResult bindingResult,
+                                 RedirectAttributes redirectAttributes) {
+        if (bindingResult.hasErrors()) {
+            return buildCartModelAndView(checkoutForm);
+        }
+
+        try {
+            final OrderDto createdOrder = checkoutFacade.placeOrder(checkoutForm);
+            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS,
+                    "Order " + createdOrder.getOrderNumber() + " placed successfully!");
+            return new ModelAndView("redirect:/orders/" + createdOrder.getId());
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
+            return new ModelAndView("redirect:/cart");
+        }
+    }
+
+    private ModelAndView buildCartModelAndView(CheckoutForm checkoutForm) {
         final CartSummaryDto cart = cartService.getCartSummary();
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_CART);
         modelAndView.addObject(Constants.MODEL_CART, cart);
         modelAndView.addObject(Constants.MODEL_CART_COUNT, cart.getTotalQuantity());
         modelAndView.addObject(Constants.MODEL_ACTIVE_PROMOTIONS, promotionService.getActivePromotions());
+        modelAndView.addObject(Constants.MODEL_CHECKOUT_FORM, checkoutForm);
         return modelAndView;
     }
 

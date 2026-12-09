@@ -118,6 +118,40 @@
                 </div>
             </div>
 
+            <div class="card checkout-card">
+                <h2>Checkout</h2>
+                <form th:action="@{/cart/checkout}" th:object="${checkoutForm}" method="post" class="checkout-form">
+                    <div class="form-field">
+                        <label for="customerName">Full Name</label>
+                        <input id="customerName" type="text" th:field="*{customerName}"
+                               placeholder="e.g. Andrei Popescu" required maxlength="150">
+                        <span class="field-error"
+                              th:if="${#fields.hasErrors('customerName')}"
+                              th:errors="*{customerName}">Name error</span>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="customerEmail">Email</label>
+                        <input id="customerEmail" type="email" th:field="*{customerEmail}"
+                               placeholder="e.g. andrei@example.com" required maxlength="150">
+                        <span class="field-error"
+                              th:if="${#fields.hasErrors('customerEmail')}"
+                              th:errors="*{customerEmail}">Email error</span>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="shippingAddress">Shipping Address</label>
+                        <textarea id="shippingAddress" th:field="*{shippingAddress}" rows="3"
+                                  placeholder="Street, number, city" required maxlength="300"></textarea>
+                        <span class="field-error"
+                              th:if="${#fields.hasErrors('shippingAddress')}"
+                              th:errors="*{shippingAddress}">Address error</span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block">Place Order</button>
+                </form>
+            </div>
+
             <div th:if="${!#lists.isEmpty(activePromotions)}" class="card promo-hints-card">
                 <h3>Available Active Promotions</h3>
                 <ul class="promo-hint-list">

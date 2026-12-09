@@ -22,6 +22,9 @@
                       class="nav-badge"
                       th:text="${cartCount}">0</span>
             </a>
+            <a th:href="@{/orders}"
+               th:classappend="${activePage == 'orders'} ? ' active' : ''"
+               class="nav-link">Orders</a>
         </nav>
     </div>
 </header>

@@ -1,0 +1,131 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-seed-demo-orders
+      author: proiect-mpai
+      changes:
+        - insert:
+            tableName: customer_orders
+            columns:
+              - column: { name: order_number, value: "ORD-DEMO-0001" }
+              - column: { name: customer_name, value: "Andrei Popescu" }
+              - column: { name: customer_email, value: "andrei.popescu@example.com" }
+              - column: { name: shipping_address, value: "Str. Dorobanți nr. 15, București" }
+              - column: { name: status, value: "DELIVERED" }
+              - column: { name: subtotal, valueNumeric: "500.00" }
+              - column: { name: total_discount, valueNumeric: "180.00" }
+              - column: { name: final_total, valueNumeric: "320.00" }
+              - column: { name: applied_promotions_summary, value: "2+1 Gratis la Cărți (-100.00 RON); Reducere 15% Electronice (-30.00 RON); 50 RON reducere la coș >= 300 RON (-50.00 RON)" }
+        - insert:
+            tableName: customer_orders
+            columns:
+              - column: { name: order_number, value: "ORD-DEMO-0002" }
+              - column: { name: customer_name, value: "Maria Ionescu" }
+              - column: { name: customer_email, value: "maria.ionescu@example.com" }
+              - column: { name: shipping_address, value: "Bd. Eroilor nr. 22, Cluj-Napoca" }
+              - column: { name: status, value: "PAID" }
+              - column: { name: subtotal, valueNumeric: "480.00" }
+              - column: { name: total_discount, valueNumeric: "98.00" }
+              - column: { name: final_total, valueNumeric: "382.00" }
+              - column: { name: applied_promotions_summary, value: "Reducere 15% Electronice (-48.00 RON); 50 RON reducere la coș >= 300 RON (-50.00 RON)" }
+        - insert:
+            tableName: customer_orders
+            columns:
+              - column: { name: order_number, value: "ORD-DEMO-0003" }
+              - column: { name: customer_name, value: "Elena Dumitrescu" }
+              - column: { name: customer_email, value: "elena.dumitrescu@example.com" }
+              - column: { name: shipping_address, value: "Str. Republicii nr. 8, Brașov" }
+              - column: { name: status, value: "NEW" }
+              - column: { name: subtotal, valueNumeric: "260.00" }
+              - column: { name: total_discount, valueNumeric: "0.00" }
+              - column: { name: final_total, valueNumeric: "260.00" }
+
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0001')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'BOOK-001')" }
+              - column: { name: product_name, value: "Clean Code — Robert C. Martin" }
+              - column: { name: unit_price, valueNumeric: "100.00" }
+              - column: { name: quantity, valueNumeric: "3" }
+              - column: { name: line_total, valueNumeric: "300.00" }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0001')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'ELEC-001')" }
+              - column: { name: product_name, value: "Căști Wireless ANC" }
+              - column: { name: unit_price, valueNumeric: "200.00" }
+              - column: { name: quantity, valueNumeric: "1" }
+              - column: { name: line_total, valueNumeric: "200.00" }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0002')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'ELEC-002')" }
+              - column: { name: product_name, value: "Tastatură Mecanică TKL" }
+              - column: { name: unit_price, valueNumeric: "320.00" }
+              - column: { name: quantity, valueNumeric: "1" }
+              - column: { name: line_total, valueNumeric: "320.00" }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0002')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'ACC-001')" }
+              - column: { name: product_name, value: "Rucsac Laptop 16\"" }
+              - column: { name: unit_price, valueNumeric: "160.00" }
+              - column: { name: quantity, valueNumeric: "1" }
+              - column: { name: line_total, valueNumeric: "160.00" }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0003')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'BOOK-002')" }
+              - column: { name: product_name, value: "Design Patterns (GoF)" }
+              - column: { name: unit_price, valueNumeric: "120.00" }
+              - column: { name: quantity, valueNumeric: "1" }
+              - column: { name: line_total, valueNumeric: "120.00" }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: order_id, valueComputed: "(SELECT id FROM customer_orders WHERE order_number = 'ORD-DEMO-0003')" }
+              - column: { name: product_id, valueComputed: "(SELECT id FROM products WHERE sku = 'HOME-002')" }
+              - column: { name: product_name, value: "Lampă Birou LED Reglabilă" }
+              - column: { name: unit_price, valueNumeric: "140.00" }
+              - column: { name: quantity, valueNumeric: "1" }
+              - column: { name: line_total, valueNumeric: "140.00" }
+
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "ORDER_CREATED" }
+              - column: { name: order_number, value: "ORD-DEMO-0001" }
+              - column: { name: message, value: "Order ORD-DEMO-0001 placed by Andrei Popescu (total: 320.00 RON)" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "ORDER_STATUS_CHANGED" }
+              - column: { name: order_number, value: "ORD-DEMO-0001" }
+              - column: { name: message, value: "Order ORD-DEMO-0001 transitioned from SHIPPED to DELIVERED (DELIVER)" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "ORDER_CREATED" }
+              - column: { name: order_number, value: "ORD-DEMO-0002" }
+              - column: { name: message, value: "Order ORD-DEMO-0002 placed by Maria Ionescu (total: 382.00 RON)" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "ORDER_STATUS_CHANGED" }
+              - column: { name: order_number, value: "ORD-DEMO-0002" }
+              - column: { name: message, value: "Order ORD-DEMO-0002 transitioned from NEW to PAID (PAY)" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }
+        - insert:
+            tableName: audit_events
+            columns:
+              - column: { name: event_type, value: "ORDER_CREATED" }
+              - column: { name: order_number, value: "ORD-DEMO-0003" }
+              - column: { name: message, value: "Order ORD-DEMO-0003 placed by Elena Dumitrescu (total: 260.00 RON)" }
+              - column: { name: created_at, valueComputed: CURRENT_TIMESTAMP }

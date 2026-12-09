@@ -43,29 +43,30 @@ com.csie.proiectmpai
 │   └── AuditAware.java            # [Done] Provides current auditor ("MPAI_DB_AUDITOR")
 ├── api                            # Optional lightweight REST endpoints for rapid testing
 │   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
-│   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE)
-│   └── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
+│   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE, POST checkout)
+│   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
+│   └── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
 ├── model                          # Domain layer (Java classes + enums only, NO records)
 │   ├── entity                     # JPA entities extending BaseEntity (NO @Data)
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
 │   │   ├── Product.java           # [Done]
 │   │   ├── Promotion.java         # [Done]
 │   │   ├── CartItem.java          # [Done]
-│   │   ├── CustomerOrder.java     # [Phase 4]
-│   │   ├── OrderItem.java         # [Phase 4]
-│   │   └── AuditEvent.java        # [Phase 4]
+│   │   ├── CustomerOrder.java     # [Done]
+│   │   ├── OrderItem.java         # [Done]
+│   │   └── AuditEvent.java        # [Done]
 │   ├── dto                        # DTOs & form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
 │   │   ├── ProductDto.java, CatalogFilterForm.java, CatalogPageDto.java             # [Done]
 │   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done]
 │   │   │   AppliedDiscountDto.java, PricingLineItem.java, PricingContext.java,
 │   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
-│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Phase 4]
+│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Done]
 │   │   │   OrderEvent.java
 │   │   └── ProductForm.java, PromotionForm.java                                     # [Phase 5]
 │   ├── enumtype                   # Domain enums
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
-│   │   └── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Phase 4]
+│   │   └── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Done]
 │   └── specification              # [Mandatory] Spring Data JPA Specification<T> factory classes
 │       ├── ProductSpecification.java                                                # [Done] DB-level Specification<Product> factory methods
 │       └── PromotionSpecification.java                                              # [Done] DB-level Specification<Promotion> factory methods
@@ -73,36 +74,36 @@ com.csie.proiectmpai
 │   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product>
 │   ├── PromotionRepository.java   # [Done] Extends JpaRepository + JpaSpecificationExecutor<Promotion>
 │   ├── CartItemRepository.java    # [Done] findByProductId, @EntityGraph findAllByOrderByIdAsc, getTotalQuantity
-│   ├── CustomerOrderRepository.java # [Phase 4]
-│   └── AuditEventRepository.java  # [Phase 4]
+│   ├── CustomerOrderRepository.java # [Done]
+│   └── AuditEventRepository.java  # [Done]
 ├── service                        # Business logic & design patterns
-│   ├── MpaiShopMapper.java        # [Done for Catalog & Cart] Entity ↔ DTO mapping using @Builder
+│   ├── MpaiShopMapper.java        # [Done] Entity ↔ DTO mapping using @Builder
 │   ├── ProductService.java        # [Done for Catalog] Catalog listing, lookup & specification filtering
 │   ├── promotion                  # [Done - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
 │   │   └── factory                # [Done - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
 │   ├── PromotionService.java      # [Done] JPA Specification + Factory Method + Decorator pricing & SLF4J logging
 │   ├── CartService.java           # [Done] Cart CRUD, stock validation, summary calculation & SLF4J logging
-│   ├── state                      # [Phase 4 - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
-│   ├── observer                   # [Phase 4 - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
-│   ├── CheckoutFacade.java        # [Phase 4 - Structural] Facade (transactional order placement)
-│   ├── OrderService.java          # [Phase 4]
-│   └── AuditService.java          # [Phase 4]
+│   ├── state                      # [Done - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
+│   ├── observer                   # [Done - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
+│   ├── CheckoutFacade.java        # [Done - Structural] Facade (transactional order placement)
+│   ├── OrderService.java          # [Done] Order queries, state transitions & stock restore on cancel
+│   └── AuditService.java          # [Done] Audit event queries
 └── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
     ├── controller
     │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
-    │   ├── CartController.java    # [Done] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear
-    │   ├── OrderController.java   # [Phase 4]
+    │   ├── CartController.java    # [Done] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
+    │   ├── OrderController.java   # [Done] GET /orders, GET /orders/{id}, POST /orders/{id}/action
     │   └── AdminController.java   # [Phase 5]
     └── advice                     # [Phase 5] GlobalModelAttributes, GlobalExceptionHandler
 ```
 
 ### Web UI (`src/main/resources`)
-- `templates/fragments/layout.html` — **[Done for Catalog & Cart]** shared head, navbar with Cart count badge, flash alerts fragment, footer *(will expand with Orders / Admin links in Phases 4–5)*.
-- `templates/catalog.html` — **[Done for Catalog & Cart]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
-- `static/css/styles.css` — **[Done for Catalog & Cart]** clean, responsive, 100% offline stylesheet.
-- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear) and live stacked `Decorator` promotion breakdown *(checkout form added in Phase 4)*.
-- `templates/orders.html` & `templates/order-detail.html` — **[Phase 4]** order list + dynamic actions permitted by `State`.
-- `templates/admin/products.html`, `admin/promotions.html` & `admin/audit.html` — **[Phase 5]** product management, configurable promotions, and audit/low-stock event log.
+- `templates/fragments/layout.html` — **[Done]** shared head, navbar with Catalog / Cart count badge / Orders links, flash alerts fragment, footer *(will expand with Admin links in Phase 5)*.
+- `templates/catalog.html` — **[Done]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
+- `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet.
+- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
+- `templates/orders.html` & `templates/order-detail.html` — **[Done]** order list + dynamic actions permitted by `State` + order audit timeline *(Phase 5 filters `LOW_STOCK_ALERT` out of `order-detail.html` so internal stock alerts are Admin-only)*.
+- `templates/admin/products.html`, `admin/promotions.html` & `admin/audit.html` — **[Phase 5]** product management, configurable promotions, and full Admin-only audit/low-stock event log.
 
 ---
 
@@ -197,17 +198,18 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Patterns & services: `model.specification.PromotionSpecification` (Spring Data JPA `Specification<Promotion>`), `service.promotion.factory` (`Factory Method`), `service.promotion` (`Decorator` with `isBundlePromotion` priority rule), `PromotionService`, `CartService` (both with SLF4J logging).
   - Presentation & UI: `CartController` (`/cart`, `/cart/add`, `/cart/update`, `/cart/remove`, `/cart/clear`), `CartRestController` (`/api/mpai/shop/cart/**`), `PromotionRestController` (`/api/mpai/shop/promotions/**`), `cart.html` with live discount breakdown, "Add to Cart" & active promotion badges on `catalog.html`, navbar cart badge & flash alerts.
   - Tests: `SpecificationTest` (promotion JPA specs), `BuilderMappingTest` (cart & promotion mapping), `PromotionDecoratorAndFactoryTest`, `PromotionAndCartRepositoryTest`, `CartServiceTest`, `CartControllerTest` (MVC + REST).
-- [ ] **Phase 4 — Vertical Slice 3: Checkout, Orders & Audit (`Facade` + `State` + `Observer`)** *(Next)*
+- [x] **Phase 4 — Vertical Slice 3: Checkout, Orders & Audit (`Facade` + `State` + `Observer`)** *(Completed)*
   - Entities & enums: `CustomerOrder`, `OrderItem`, `AuditEvent`, `OrderStatus`, `OrderAction`, `AuditEventType`.
-  - DTOs & mapper methods: `OrderDto`, `OrderItemDto`, `AuditEventDto`, `CheckoutForm`, `OrderEvent` + `MpaiShopMapper` additions.
+  - DTOs & mapper methods: `OrderDto`, `OrderItemDto`, `AuditEventDto`, `CheckoutForm`, `OrderEvent` + `MpaiShopMapper` additions (`toOrderItem`, `toOrderItemDto`, `toOrderDto`, `toAuditEventDto`).
   - Repositories: `CustomerOrderRepository`, `AuditEventRepository`.
-  - Patterns & services: `service.state` (`OrderState` + 5 concrete states + `OrderStateResolver` + `InvalidOrderStateTransitionException`), `service.observer` (`OrderObserver`, `OrderEventPublisher`, `AuditLogOrderObserver`, `LowStockAlertObserver`), `CheckoutFacade` (`Facade`), `OrderService`, `AuditService`.
+  - Patterns & services: `service.state` (`OrderState` + 5 concrete states + `OrderStateResolver` + `InvalidOrderStateTransitionException`), `service.observer` (`OrderObserver`, `OrderEventPublisher`, `AuditLogOrderObserver`, `LowStockAlertObserver`), `CheckoutFacade` (`Facade`), `OrderService` (including stock restoration on `CANCEL`), `AuditService`.
   - Seed data: `003-seed-demo-orders.yaml` Liquibase changelog (no `DemoOrderSeeder` class).
-  - Presentation & UI: `OrderController` (`/orders`, `/orders/{id}`, `/orders/{id}/action`) + `POST /cart/checkout`, `orders.html`, `order-detail.html`, checkout form in `cart.html`.
-  - Tests: `OrderStateTest`, `OrderObserverTest`, `CheckoutFacadeIntegrationTest`, `OrderControllerTest`.
+  - Presentation & UI: `OrderController` (`/orders`, `/orders/{id}`, `/orders/{id}/action`), `CartController` `POST /cart/checkout`, `OrderRestController` (`/api/mpai/shop/orders/**`), `CartRestController` `POST /api/mpai/shop/cart/checkout`, `orders.html`, `order-detail.html`, checkout form in `cart.html`, `Orders` navbar link.
+  - Tests: `OrderStateTest`, `OrderObserverTest`, `OrderAndAuditServiceTest`, `BuilderMappingTest` (order & audit mapping), `CheckoutFacadeIntegrationTest`, `OrderControllerTest` (MVC + REST), `ProiectMpaiApplicationTests` (demo order seed counts).
 - [ ] **Phase 5 — Vertical Slice 4: Admin Panel, Exception Handling & Final Polish**
   - Forms & validation: `ProductForm`, `PromotionForm` (Bean Validation annotations including `@DecimalMin`, `@Min`, `@NotBlank`).
   - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
+  - Audit visibility split: keep customer-facing order status history (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `ORDER_CANCELLED`) on `order-detail.html` while filtering out internal `LOW_STOCK_ALERT` events; expose the full filterable audit log (including `LOW_STOCK_ALERT` and `SYSTEM_INIT`) exclusively on `/admin/audit` (`admin/audit.html`).
   - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, final `styles.css` polish, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, browser verification on `h2` & `postgres`, and Jib + Docker Compose validation.
 - [ ] **Phase 6 (Optional) — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
   - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
