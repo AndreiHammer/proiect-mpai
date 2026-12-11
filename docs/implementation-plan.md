@@ -6,10 +6,14 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 
 ### Architecture & Workflow Decisions
 - **Team size:** 2 members ⇒ minimum **6 distinct design patterns** (`1 mandatory + 3 from C3–C5 + 2`). This plan implements **7 distinct patterns** (providing a safety margin and balanced coverage across creational, structural, and behavioral patterns).
-- **No Spring Security (Phases 1–5):** simple Client / Admin navigation in the Thymeleaf UI for fast testing during presentation. **Optional Phase 6** documents how to add Spring Security and multi-user isolation with pure Spring MVC + Thymeleaf (no separate frontend needed).
+- **No Spring Security (Phases 1–5) & Planned Extensions (Phases 6–7):**
+  - Phases 1–5 use simple Client / Admin navigation in the Thymeleaf UI for fast testing during presentation.
+  - **Phase 6** replaces raw `BigDecimal` monetary fields with a dedicated `@Embeddable` `Money` value object (`BigDecimal amount` + `CurrencyCode currency`, single store currency `RON` for now, extensible to multi-currency) across all layers (DB, entities, DTOs, specifications, services/patterns, REST API, Thymeleaf UI).
+  - **Phase 7** adds Spring Security and multi-user isolation (role-based access control + per-user carts & orders) with pure Spring MVC + Thymeleaf (no separate frontend needed).
 - **Lombok & Java Classes (no `record`):**
   - JPA entities (`model.entity`): all entities extend `BaseEntity` (`@MappedSuperclass` with Spring Data JPA Auditing via `audit.AuditAware`) and use `@Getter`, `@Setter`, `@Builder` *(with `@Builder.Default` on collections)*, `@NoArgsConstructor`, `@AllArgsConstructor`, `@EqualsAndHashCode(onlyExplicitlyIncluded = true, callSuper = false)` on `id`, and `@ToString` (excluding lazy relationships) — **never `@Data`** on entities.
   - DTOs & forms (`model.dto`): Java classes with `@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor` — no `record`.
+  - Domain value objects (`model.valueobject`, introduced in Phase 6, e.g. `Money`): immutable/encapsulated Java classes (no `record`) with `@Embeddable`, Lombok getters/equals/hashCode, currency-safe arithmetic (`add`, `subtract`, `multiply`, `percentage`, `max`, `min`, `isZeroOrNegative`), and explicit `RoundingMode.HALF_UP` (scale 2).
 - **Liquibase & Constraints:**
   - `001-create-schema.yaml` is kept purely declarative YAML (no raw `- sql:` blocks), with `BaseEntity` audit columns (`created_at`, `created_by`, `updated_at`, `updated_by`) defined on all 6 tables.
   - Domain value validation (e.g., non-negative price/stock) is enforced via Bean Validation (`@DecimalMin`, `@Min`, `@NotBlank`, etc.) on DTOs/forms.
@@ -40,71 +44,88 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 ```text
 com.csie.proiectmpai
 ├── audit                          # JPA Auditing configuration
-│   └── AuditAware.java            # [Done] Provides current auditor ("MPAI_DB_AUDITOR")
-├── api                            # Optional lightweight REST endpoints for rapid testing
+│   └── AuditAware.java            # [Done; Phase 7: resolve authenticated username from SecurityContextHolder, fallback "MPAI_DB_AUDITOR"]
+├── config                         # [Phase 7] Security & application configuration
+│   └── SecurityConfig.java        # [Phase 7] SecurityFilterChain, form login/logout, BCryptPasswordEncoder, CSRF, role-based routes, H2 console exception on h2 profile
+├── api                            # Optional lightweight REST endpoints for rapid testing [Phase 6: nested MoneyDto JSON {"amount": "100.00", "currency": "RON"}; Phase 7: @AuthenticationPrincipal + role checks]
 │   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
 │   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE, POST checkout)
 │   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
 │   ├── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
 │   └── AdminRestController.java     # [Done] /api/mpai/shop/admin endpoints (products, promotions, audit)
 ├── model                          # Domain layer (Java classes + enums only, NO records)
+│   ├── valueobject                # [Phase 6] JPA @Embeddable domain value objects
+│   │   └── Money.java             # [Phase 6] @Embeddable (BigDecimal amount + CurrencyCode currency), currency mismatch checks, RoundingMode.HALF_UP scale 2, arithmetic & comparison helpers, zero(CurrencyCode) / ofRon(BigDecimal)
 │   ├── entity                     # JPA entities extending BaseEntity (NO @Data)
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
-│   │   ├── Product.java           # [Done]
-│   │   ├── Promotion.java         # [Done]
-│   │   ├── CartItem.java          # [Done]
-│   │   ├── CustomerOrder.java     # [Done]
-│   │   ├── OrderItem.java         # [Done]
-│   │   └── AuditEvent.java        # [Done]
+│   │   ├── Product.java           # [Done; Phase 6: BigDecimal price -> @Embedded Money price]
+│   │   ├── Promotion.java         # [Done; Phase 6: split discountValue -> BigDecimal discountPercentage + @Embedded Money discountAmount; BigDecimal minOrderAmount -> @Embedded Money minOrderAmount]
+│   │   ├── CartItem.java          # [Done; Phase 7: add ManyToOne User user, unique (user_id, product_id)]
+│   │   ├── CustomerOrder.java     # [Done; Phase 6: subtotal, totalDiscount, finalTotal -> @Embedded Money; Phase 7: add ManyToOne User user]
+│   │   ├── OrderItem.java         # [Done; Phase 6: unitPrice, lineTotal -> @Embedded Money]
+│   │   ├── AuditEvent.java        # [Done]
+│   │   └── User.java              # [Phase 7] Extends BaseEntity (username, email, passwordHash, fullName, UserRole role, enabled)
 │   ├── dto                        # DTOs & form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
-│   │   ├── ProductDto.java, CatalogFilterForm.java, CatalogPageDto.java             # [Done]
-│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done]
+│   │   ├── MoneyDto.java          # [Phase 6] @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount + CurrencyCode currency -> {"amount": "100.00", "currency": "RON"}
+│   │   ├── ProductDto.java, CatalogFilterForm.java, CatalogPageDto.java             # [Done; Phase 6: ProductDto.price -> MoneyDto]
+│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done; Phase 6: monetary fields -> MoneyDto / Money]
 │   │   │   AppliedDiscountDto.java, PricingLineItem.java, PricingContext.java,
 │   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
-│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Done]
+│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Done; Phase 6: OrderDto/OrderItemDto monetary fields -> MoneyDto]
 │   │   │   OrderEvent.java
-│   │   └── ProductForm.java, PromotionForm.java                                     # [Done]
+│   │   ├── ProductForm.java, PromotionForm.java                                     # [Done; Phase 6: PromotionForm split into discountPercentage + discountAmount]
+│   │   └── RegistrationForm.java                                                    # [Phase 7] Bean Validation form for /register
 │   ├── enumtype                   # Domain enums
+│   │   ├── CurrencyCode.java      # [Phase 6] RON (default store currency, extensible to EUR, USD, etc.)
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
-│   │   └── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Done]
+│   │   ├── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Done]
+│   │   └── UserRole.java          # [Phase 7] CUSTOMER, ADMIN
 │   └── specification              # [Mandatory] Spring Data JPA Specification<T> factory classes
-│       ├── ProductSpecification.java                                                # [Done] DB-level Specification<Product> factory methods
-│       └── PromotionSpecification.java                                              # [Done] DB-level Specification<Promotion> factory methods
+│       ├── ProductSpecification.java                                                # [Done; Phase 6: query embedded price.amount path]
+│       └── PromotionSpecification.java                                              # [Done; Phase 6: query embedded minOrderAmount.amount + minOrderAmount.currency]
 ├── repository                     # Data access layer (Spring Data JPA)
 │   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product>
 │   ├── PromotionRepository.java   # [Done] Extends JpaRepository + JpaSpecificationExecutor<Promotion>
-│   ├── CartItemRepository.java    # [Done] findByProductId, @EntityGraph findAllByOrderByIdAsc, getTotalQuantity
-│   ├── CustomerOrderRepository.java # [Done]
-│   └── AuditEventRepository.java  # [Done]
+│   ├── CartItemRepository.java    # [Done; Phase 7: user-scoped queries findByUserIdAndProductId, findAllByUserIdOrderByIdAsc, getTotalQuantityByUserId, deleteAllByUserId]
+│   ├── CustomerOrderRepository.java # [Done; Phase 7: findAllByUserIdOrderByCreatedAtDesc, findByIdAndUserId]
+│   ├── AuditEventRepository.java  # [Done]
+│   └── UserRepository.java        # [Phase 7] findByUsername, existsByUsername, existsByEmail
 ├── service                        # Business logic & design patterns
-│   ├── MpaiShopMapper.java        # [Done] Entity ↔ DTO mapping using @Builder
+│   ├── MpaiShopMapper.java        # [Done; Phase 6: Money <-> MoneyDto mapping & updated entity/DTO mappers]
 │   ├── ProductService.java        # [Done for Catalog] Catalog listing, lookup & specification filtering
-│   ├── promotion                  # [Done - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
-│   │   └── factory                # [Done - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
-│   ├── PromotionService.java      # [Done] JPA Specification + Factory Method + Decorator pricing & SLF4J logging
-│   ├── CartService.java           # [Done] Cart CRUD, stock validation, summary calculation & SLF4J logging
+│   ├── promotion                  # [Done - Structural; Phase 6: Money-based pricing arithmetic] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
+│   │   └── factory                # [Done - Creational; Phase 6: discountPercentage vs discountAmount] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
+│   ├── PromotionService.java      # [Done; Phase 6: Money-based eligibility & admin CRUD for split discount fields] JPA Specification + Factory Method + Decorator pricing & SLF4J logging
+│   ├── CartService.java           # [Done; Phase 6: Money domain operations; Phase 7: user-scoped cart & ownership checks]
 │   ├── state                      # [Done - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
 │   ├── observer                   # [Done - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
-│   ├── CheckoutFacade.java        # [Done - Structural] Facade (transactional order placement)
-│   ├── OrderService.java          # [Done] Order queries, state transitions & stock restore on cancel
-│   └── AuditService.java          # [Done] Audit event queries
-└── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
-    ├── controller
-    │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
-    │   ├── CartController.java    # [Done] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
-    │   ├── OrderController.java   # [Done] GET /orders, GET /orders/{id}, POST /orders/{id}/action
-    │   └── AdminController.java   # [Done] GET/POST /admin/products, /admin/promotions, GET /admin/audit
-    └── advice                     # [Done] GlobalModelAttributes, GlobalExceptionHandler
+│   ├── CheckoutFacade.java        # [Done - Structural; Phase 6: Money domain operations; Phase 7: authenticated user checkout]
+│   ├── OrderService.java          # [Done; Phase 6: Money domain operations; Phase 7: user ownership checks & role-based OrderAction authorization]
+│   ├── AuditService.java          # [Done] Audit event queries
+│   ├── CustomUserDetailsService.java # [Phase 7] Implements UserDetailsService
+│   └── UserService.java           # [Phase 7] Registration + BCryptPasswordEncoder
+├── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
+│   ├── controller
+│   │   ├── CatalogController.java # [Done; Phase 6: Money/MoneyDto display] GET /, GET /catalog (with active promotions & cart count)
+│   │   ├── CartController.java    # [Done; Phase 6: Money/MoneyDto display; Phase 7: @AuthenticationPrincipal] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
+│   │   ├── OrderController.java   # [Done; Phase 6: Money/MoneyDto display; Phase 7: @AuthenticationPrincipal & role-based guards] GET /orders, GET /orders/{id}, POST /orders/{id}/action
+│   │   ├── AdminController.java   # [Done; Phase 6: Money/MoneyDto display & PromotionForm split; Phase 7: ADMIN role guard] GET/POST /admin/products, /admin/promotions, GET /admin/audit
+│   │   └── AuthController.java    # [Phase 7] GET/POST /login, /register
+│   └── advice                     # [Done] GlobalModelAttributes, GlobalExceptionHandler
+└── utils                          # Shared constants & formatting helpers
+    ├── Constants.java             # [Done; Phase 6: embedded Money path constants & default currency]
+    └── ShopUtils.java             # [Done; Phase 6: Money formatting/scaling helpers]
 ```
 
 ### Web UI (`src/main/resources`)
-- `templates/fragments/layout.html` — **[Done]** shared head, navbar with Catalog / Cart count badge / Orders / Admin links, `adminSubnav` fragment, flash alerts, footer.
-- `templates/catalog.html` — **[Done]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
+- `templates/fragments/layout.html` — **[Done; Phase 7: `sec:authorize` role-aware navbar]** shared head, navbar with Catalog / Cart count badge / Orders / Admin links (and Login/Register vs. authenticated username + Logout in Phase 7), `adminSubnav` fragment, flash alerts, footer.
+- `templates/catalog.html` — **[Done; Phase 6: `MoneyDto` amount + currency]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
 - `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet.
-- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
-- `templates/orders.html` & `templates/order-detail.html` — **[Done]** order list + dynamic actions permitted by `State` + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
-- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done]** product management, configurable promotions, full Admin-only audit/low-stock event log, and friendly error page.
+- `templates/cart.html` — **[Done; Phase 6: `MoneyDto` amount + currency]** interactive cart table (update/remove/clear), live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
+- `templates/orders.html` & `templates/order-detail.html` — **[Done; Phase 6: `MoneyDto` amount + currency; Phase 7: role-filtered `allowedActions`]** order list + dynamic actions permitted by `State` (and role in Phase 7) + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
+- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done; Phase 6: `MoneyDto` display & split `discountPercentage` / `discountAmount` inputs in `admin/promotions.html`]** product management, configurable promotions, full Admin-only audit/low-stock event log, and friendly error page.
+- `templates/login.html` & `templates/register.html` — **[Phase 7]** Thymeleaf login and registration views with CSRF tokens and validation feedback.
 
 ---
 
@@ -115,8 +136,8 @@ Each promotion configured in DB / Admin contains:
 - `name`, `description`
 - `type` (`PromotionType`): `PERCENTAGE`, `BUY_TWO_GET_ONE`, `THRESHOLD`
 - `targetCategory` (`ProductCategory`, optional — `null` applies to the entire cart)
-- `discountValue` (`BigDecimal` — percentage e.g. `15.00`, or fixed amount e.g. `50.00` RON for `THRESHOLD`; unused for `BUY_TWO_GET_ONE`)
-- `minOrderAmount` (`BigDecimal`, optional — minimum cart threshold, e.g. `300.00` RON)
+- `discountValue` (`BigDecimal` — percentage e.g. `15.00`, or fixed amount e.g. `50.00` RON for `THRESHOLD`; unused for `BUY_TWO_GET_ONE`) *(Note: in **Phase 6**, `discountValue` is split into `discountPercentage` (`BigDecimal`) for `PERCENTAGE` promotions and `discountAmount` (`Money`) for `THRESHOLD` promotions)*
+- `minOrderAmount` (`BigDecimal`, optional — minimum cart threshold, e.g. `300.00` RON) *(Note: in **Phase 6**, converted to `@Embedded Money`)*
 - `priority` (`Integer` — evaluation and application order: `0`, `1`, `2`, `3`...)
 - `isBundlePromotion` (`boolean` — `true` if stackable with other promotions, `false` if exclusive)
 - `active` (`boolean` — instant enable/disable from Admin)
@@ -184,7 +205,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 
 ---
 
-## 6. Implementation Phases (5 Core Vertical Slices + Optional Phase 6 — Human-in-the-loop)
+## 6. Implementation Phases (7 Planned Phases — 5 Core Vertical Slices + Phase 6 Monetary Refactoring + Phase 7 Multi-User RBAC)
 
 - [x] **Phase 1 — Infrastructure, Spring Profiles (H2 / PostgreSQL), Liquibase & Docker Compose** *(Completed)*
 - [x] **Phase 2 — Vertical Slice 1: Catalog Flow (`Specification` + `Builder`, without Admin)** *(Completed)*
@@ -212,9 +233,17 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `ShopUtils` (`trimOrNull`, `scaleMoney`), `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `AdminRestController` (`/api/mpai/shop/admin/**`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
   - Audit visibility split: `AuditService.getCustomerEventsForOrder(...)` keeps customer-facing order status history (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `ORDER_CANCELLED`) on `order-detail.html` while filtering out internal `LOW_STOCK_ALERT` events; `/admin/audit` (`admin/audit.html`) exposes the full filterable audit log (including `LOW_STOCK_ALERT` and `SYSTEM_INIT`).
   - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, `error.html`, `styles.css` polish, `FormValidationTest`, `ProductServiceTest` (Admin CRUD), `PromotionServiceAdminTest`, `BuilderMappingTest`, `AdminControllerTest`, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, and manual UI/API verification.
-- [ ] **Phase 6 (Optional) — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
+- [ ] **Phase 6 — Monetary Amount Value Object (`Money` + `CurrencyCode` Across All Layers)**
+  - **Value Object & Enum (`model.valueobject`, `model.enumtype`):** Introduce `CurrencyCode` enum (`RON` as the active store currency, extensible for future multi-currency) and `@Embeddable` `Money` Java class (`BigDecimal amount` with scale 2 / `RoundingMode.HALF_UP`, `CurrencyCode currency`). Implement currency-safe arithmetic (`add`, `subtract`, `multiply(int)`, `percentage(BigDecimal)`, `min`, `max`, `isNegative`, `isGreaterThanOrEqualTo`), value-based equality (`compareTo` on `amount` + `currency`), and `IllegalArgumentException` / `CurrencyMismatchException` on mismatched currencies.
+  - **Database Schema (Liquibase `004-add-monetary-amount-columns.yaml`):** Purely declarative YAML migration adding `currency` columns (default `'RON'`, `NOT NULL` where amount is `NOT NULL`) to `products` (`price_currency`), `promotions` (`discount_currency`, `min_order_currency`), `customer_orders` (`subtotal_currency`, `total_discount_currency`, `final_total_currency` aligned with `@AttributeOverrides`), and `order_items` (`unit_price_currency`, `line_total_currency`); split `promotions.discount_value` into `discount_percentage` (populated for `PERCENTAGE` rows) and `discount_amount` + `discount_currency` (populated for `THRESHOLD` rows), then drop `discount_value`.
+  - **JPA Entities & Specifications (`model.entity`, `model.specification`):** Replace raw `BigDecimal` money fields with `@Embedded` `Money` (using `@AttributeOverrides`) on `Product` (`price`), `Promotion` (`discountAmount`, `minOrderAmount`, keeping `BigDecimal discountPercentage`), `CustomerOrder` (`subtotal`, `totalDiscount`, `finalTotal`), and `OrderItem` (`unitPrice`, `lineTotal`). Update `ProductSpecification.hasPriceBetween(...)` and `PromotionSpecification.eligibleForSubtotal(...)` to traverse the embedded `amount` (and `currency`) JPA Criteria paths.
+  - **DTOs, Forms & Mapper (`model.dto`, `service.MpaiShopMapper`):** Add `MoneyDto` (`@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount`, `CurrencyCode currency` -> serialized in JSON as `{"amount": "100.00", "currency": "RON"}`). Update `ProductDto`, `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown`, `OrderDto`, and `OrderItemDto` to use `MoneyDto` (or `Money` in internal pricing DTOs). Update `PromotionForm` to split `discountValue` into `discountPercentage` and `discountAmount` with cross-field Bean Validation; keep user-friendly numeric input fields on `ProductForm` / `CatalogFilterForm` defaulting to `CurrencyCode.RON`. Update `MpaiShopMapper` to map `Money <-> MoneyDto`.
+  - **Services & Design Patterns (`service`, `service.promotion`, `service.promotion.factory`):** Refactor `BaseCartPricing`, `PercentageDiscountDecorator`, `BuyTwoGetOneDecorator`, `ThresholdDiscountDecorator`, `PromotionService`, `CartService`, `CheckoutFacade`, and `OrderService` to perform all monetary arithmetic through `Money` methods (eliminating ad-hoc `BigDecimal` scaling/clamping in services).
+  - **API & Presentation (`api`, `presentation`, Thymeleaf templates):** Update REST controllers (`/api/mpai/shop/**`) to expose nested `MoneyDto` JSON objects (`{"amount": "100.00", "currency": "RON"}`) and accept split promotion fields in `AdminRestController`. Update Thymeleaf templates (`catalog.html`, `cart.html`, `orders.html`, `order-detail.html`, `admin/products.html`, `admin/promotions.html`) to render `MoneyDto` amount + currency consistently (removing hardcoded `RON` strings where `currency` is now provided by the model) and expose separate percentage vs. fixed-amount inputs on `admin/promotions.html`.
+  - **Tests:** Add `MoneyTest` (arithmetic, rounding, `compareTo`-based equality, currency mismatch rejection), update `SpecificationTest`, `BuilderMappingTest`, `PromotionDecoratorAndFactoryTest`, `FormValidationTest`, service/repository tests, and MVC/REST controller tests (verifying nested `{"amount": "...", "currency": "RON"}` JSON contract).
+- [ ] **Phase 7 — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
   - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
-  - **Database Schema & Entities (Liquibase migration):** Split into `004-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `005-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
+  - **Database Schema & Entities (Liquibase migration):** Split into `005-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `006-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
   - **Repositories & Services:** Add `UserRepository`, `CustomUserDetailsService` (`UserDetailsService`), and `UserService` (registration + password encoding). Scope `CartItemRepository` (`findByUserIdAndProductId`, `findAllByUserIdOrderByIdAsc`, `getTotalQuantityByUserId`, `deleteAllByUserId`) and `CustomerOrderRepository` (`findAllByUserIdOrderByCreatedAtDesc`, `findByIdAndUserId`). Update `CartService`, `CheckoutFacade`, and `OrderService` to operate on the authenticated user and enforce ownership checks (customers can only access their own cart/orders; admins can manage all orders).
   - **Role-Based Order Actions (`State` + Authorization):** Restrict `OrderAction` execution by role so `CUSTOMER` users can only perform `PAY` and `CANCEL` on their own orders, while only `ADMIN` users can perform `SHIP` and `DELIVER` (enforced in `OrderService` / `OrderController` with `AccessDeniedException` on unauthorized actions, and reflected in `allowedActions` on `order-detail.html` so customers never see `Ship Order` / `Mark as Delivered` buttons).
   - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Add `AuthController` (`/login`, `/register`) with `RegistrationForm` (Bean Validation), `templates/login.html`, and `templates/register.html`. Update `fragments/layout.html` with `sec:authorize` for role-aware navigation (Login/Register vs. username, Logout, personal Cart badge, Admin links). Update `CartController`, `OrderController`, and optional REST controllers in `api/` to resolve the current user via `@AuthenticationPrincipal` and include CSRF tokens in POST forms.
@@ -232,9 +261,11 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 5. `PromotionDecoratorAndFactoryTest` *(Phase 3)* — `Percentage`, `BuyTwoGetOne` (`2+1 free`), `Threshold`, bundle stacking by `priority`, and `isBundlePromotion = false` priority-first behavior.
 6. `OrderStateTest` *(Phase 4)* — valid transitions (`NEW → PAID → SHIPPED → DELIVERED`, `NEW/PAID → CANCELLED`) and `InvalidOrderStateTransitionException` on illegal transitions.
 7. `OrderObserverTest` *(Phase 4)* — observer notifications (`AuditLogOrderObserver`, `LowStockAlertObserver` when stock drops ≤ 3).
+8. `MoneyTest` *(Phase 6)* — `Money` arithmetic, `RoundingMode.HALF_UP` scale 2, `compareTo`-based equality, and currency mismatch rejection, alongside updated `SpecificationTest`, `BuilderMappingTest`, `PromotionDecoratorAndFactoryTest`, and `FormValidationTest`.
+9. `SecurityConfigTest` & `AuthControllerTest` *(Phase 7)* — role-based access control (`403` for `CUSTOMER` on `/admin/**` and `SHIP`/`DELIVER` order actions), login/registration flows with `@WithMockUser` and CSRF.
 
 ### Integration & End-to-End Verification
 1. `ProiectMpaiApplicationTests` — Spring context startup on `h2`, Liquibase migrations, and initial seed data.
-2. `CatalogControllerTest` *(and upcoming `CartControllerTest`, `OrderControllerTest`, `WebMvcFlowIntegrationTest`)* — `MockMvc` verification of Thymeleaf pages and POST actions.
+2. `CatalogControllerTest`, `CartControllerTest`, `OrderControllerTest`, `AdminControllerTest`, `WebMvcFlowIntegrationTest` — `MockMvc` verification of Thymeleaf pages, POST actions, REST JSON contracts (including nested `MoneyDto` in Phase 6), and multi-user cart/order isolation in Phase 7.
 3. `CheckoutFacadeIntegrationTest` *(Phase 4)* — end-to-end flow: cart → stacked promotions → `CheckoutFacade.placeOrder(...)` → stock decremented, cart cleared, order saved, `AuditEvent` records persisted.
 4. Full suite `.\gradlew.bat clean test`, manual UI verification on `h2` and `postgres`, plus Jib & Docker Compose build check.
