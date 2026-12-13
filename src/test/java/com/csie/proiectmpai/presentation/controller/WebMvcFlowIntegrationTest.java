@@ -127,7 +127,7 @@ class WebMvcFlowIntegrationTest {
         mockMvc.perform(post("/admin/promotions")
                         .param("name", "Invalid Threshold")
                         .param("type", "THRESHOLD")
-                        .param("discountValue", "50.00")
+                        .param("discountAmount", "50.00")
                         .param("priority", "5"))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_PROMOTIONS))
@@ -139,7 +139,7 @@ class WebMvcFlowIntegrationTest {
                         .param("description", "10% off Home")
                         .param("type", "PERCENTAGE")
                         .param("targetCategory", "HOME")
-                        .param("discountValue", "10.00")
+                        .param("discountPercentage", "10.00")
                         .param("priority", "9")
                         .param("bundlePromotion", "true")
                         .param("active", "true"))
@@ -232,6 +232,8 @@ class WebMvcFlowIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.sku", is("REST-ADM-1")))
+                .andExpect(jsonPath("$.price.amount", is("75.00")))
+                .andExpect(jsonPath("$.price.currency", is("RON")))
                 .andReturn();
 
         Integer productId = com.jayway.jsonpath.JsonPath.read(
@@ -247,7 +249,7 @@ class WebMvcFlowIntegrationTest {
                                   "name": "Rest Promo",
                                   "type": "PERCENTAGE",
                                   "targetCategory": "BOOKS",
-                                  "discountValue": 5.00,
+                                  "discountPercentage": 5.00,
                                   "priority": 10,
                                   "bundlePromotion": true,
                                   "active": true

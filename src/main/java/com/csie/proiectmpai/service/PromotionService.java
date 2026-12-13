@@ -4,11 +4,12 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.PromotionDto;
-import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.form.PromotionForm;
 import com.csie.proiectmpai.model.specification.PromotionSpecification;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.PromotionRepository;
 import com.csie.proiectmpai.service.promotion.BaseCartPricing;
 import com.csie.proiectmpai.service.promotion.CartPricing;
@@ -22,7 +23,6 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.toRonOrNull;
 import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
@@ -82,16 +83,18 @@ public class PromotionService {
     @Transactional
     public PromotionDto updatePromotion(Long promotionId, PromotionForm promotionForm) {
         final Promotion promotion = findPromotionOrThrow(promotionId);
-        final BigDecimal discountValue = promotionForm.getType() == PromotionType.BUY_TWO_GET_ONE
-                ? null
-                : scaleMoney(promotionForm.getDiscountValue());
 
         promotion.setName(trimOrNull(promotionForm.getName()));
         promotion.setDescription(trimOrNull(promotionForm.getDescription()));
         promotion.setType(promotionForm.getType());
         promotion.setTargetCategory(promotionForm.getTargetCategory());
-        promotion.setDiscountValue(discountValue);
-        promotion.setMinOrderAmount(scaleMoney(promotionForm.getMinOrderAmount()));
+        promotion.setDiscountPercentage(promotionForm.getType() == PromotionType.PERCENTAGE
+                ? scaleMoney(promotionForm.getDiscountPercentage())
+                : null);
+        promotion.setDiscountAmount(promotionForm.getType() == PromotionType.THRESHOLD
+                ? toRonOrNull(promotionForm.getDiscountAmount())
+                : null);
+        promotion.setMinOrderAmount(toRonOrNull(promotionForm.getMinOrderAmount()));
         promotion.setPriority(promotionForm.getPriority());
         promotion.setBundlePromotion(promotionForm.isBundlePromotion());
         promotion.setActive(promotionForm.isActive());
@@ -165,7 +168,7 @@ public class PromotionService {
                 .collect(Collectors.toSet());
     }
 
-    private List<Promotion> findEligiblePromotions(Set<ProductCategory> cartCategories, BigDecimal subtotal) {
+    private List<Promotion> findEligiblePromotions(Set<ProductCategory> cartCategories, Money subtotal) {
         final Specification<Promotion> specification = Specification.<Promotion>unrestricted()
                 .and(PromotionSpecification.isActive())
                 .and(PromotionSpecification.appliesToCategories(cartCategories))
@@ -236,9 +239,11 @@ public class PromotionService {
 
         if (applied) {
             final var latestDiscount = candidateBreakdown.getAppliedDiscounts().getLast();
-            log.info("Applied {} decorator for promotion '{}' (priority={}, bundle={}): -{} RON -> runningTotal={}",
+            log.info("Applied {} decorator for promotion '{}' (priority={}, bundle={}): -{} {} -> runningTotal={}",
                     promotion.getType(), promotion.getName(), promotion.getPriority(),
-                    promotion.isBundlePromotion(), latestDiscount.getDiscountAmount(),
+                    promotion.isBundlePromotion(),
+                    latestDiscount.getDiscountAmount().getAmount(),
+                    latestDiscount.getDiscountAmount().getCurrency(),
                     candidateBreakdown.getFinalTotal());
             return new PromotionAttempt(candidateChain, candidateBreakdown, true);
         }

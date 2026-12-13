@@ -6,8 +6,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
-
 @Data
 @Builder
 @NoArgsConstructor
@@ -16,6 +14,6 @@ public class AppliedDiscountDto {
     private Long promotionId;
     private String promotionName;
     private PromotionType promotionType;
-    private BigDecimal discountAmount;
+    private MoneyDto discountAmount;
     private String description;
 }

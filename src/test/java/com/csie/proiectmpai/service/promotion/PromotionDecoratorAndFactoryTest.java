@@ -5,8 +5,10 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.PromotionRepository;
 import com.csie.proiectmpai.service.MpaiShopMapper;
 import com.csie.proiectmpai.service.PromotionService;
@@ -72,7 +74,7 @@ class PromotionDecoratorAndFactoryTest {
                 .description("15% off electronics")
                 .type(PromotionType.PERCENTAGE)
                 .targetCategory(ProductCategory.ELECTRONICS)
-                .discountValue(new BigDecimal("15.00"))
+                .discountPercentage(new BigDecimal("15.00"))
                 .priority(2)
                 .bundlePromotion(true)
                 .active(true)
@@ -83,8 +85,8 @@ class PromotionDecoratorAndFactoryTest {
                 .name("50 RON reducere la coș >= 300 RON")
                 .description("50 RON off orders >= 300")
                 .type(PromotionType.THRESHOLD)
-                .discountValue(new BigDecimal("50.00"))
-                .minOrderAmount(new BigDecimal("300.00"))
+                .discountAmount(Money.ofRon(new BigDecimal("50.00")))
+                .minOrderAmount(Money.ofRon(new BigDecimal("300.00")))
                 .priority(3)
                 .bundlePromotion(true)
                 .active(true)
@@ -95,8 +97,8 @@ class PromotionDecoratorAndFactoryTest {
                 .name("Ofertă Exclusivă 25%")
                 .description("25% off entire cart")
                 .type(PromotionType.PERCENTAGE)
-                .discountValue(new BigDecimal("25.00"))
-                .minOrderAmount(new BigDecimal("400.00"))
+                .discountPercentage(new BigDecimal("25.00"))
+                .minOrderAmount(Money.ofRon(new BigDecimal("400.00")))
                 .priority(0)
                 .bundlePromotion(false)
                 .active(true)
@@ -129,20 +131,20 @@ class PromotionDecoratorAndFactoryTest {
                                 .productId(1L)
                                 .productName("Clean Code")
                                 .category(ProductCategory.BOOKS)
-                                .unitPrice(new BigDecimal("100.00"))
+                                .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                                 .quantity(3)
-                                .lineTotal(new BigDecimal("300.00"))
+                                .lineTotal(Money.ofRon(new BigDecimal("300.00")))
                                 .build(),
                         PricingLineItem.builder()
                                 .productId(4L)
                                 .productName("Căști Wireless ANC")
                                 .category(ProductCategory.ELECTRONICS)
-                                .unitPrice(new BigDecimal("200.00"))
+                                .unitPrice(Money.ofRon(new BigDecimal("200.00")))
                                 .quantity(1)
-                                .lineTotal(new BigDecimal("200.00"))
+                                .lineTotal(Money.ofRon(new BigDecimal("200.00")))
                                 .build()
                 ))
-                .subtotal(new BigDecimal("500.00"))
+                .subtotal(Money.ofRon(new BigDecimal("500.00")))
                 .build();
 
         CartPricing chain = new BaseCartPricing();
@@ -152,17 +154,20 @@ class PromotionDecoratorAndFactoryTest {
 
         PricingBreakdown breakdown = chain.calculate(context);
 
-        assertThat(breakdown.getSubtotal()).isEqualByComparingTo("500.00");
+        assertThat(breakdown.getSubtotal()).isEqualTo(Money.ofRon(new BigDecimal("500.00")));
         assertThat(breakdown.getAppliedDiscounts()).hasSize(3);
         assertThat(breakdown.getAppliedDiscounts())
-                .extracting(AppliedDiscountDto::getDiscountAmount)
+                .extracting(d -> d.getDiscountAmount().getAmount())
                 .containsExactly(
                         new BigDecimal("100.00"),
                         new BigDecimal("30.00"),
                         new BigDecimal("50.00")
                 );
-        assertThat(breakdown.getTotalDiscount()).isEqualByComparingTo("180.00");
-        assertThat(breakdown.getFinalTotal()).isEqualByComparingTo("320.00");
+        assertThat(breakdown.getAppliedDiscounts())
+                .extracting(d -> d.getDiscountAmount().getCurrency())
+                .containsOnly(CurrencyCode.RON);
+        assertThat(breakdown.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("180.00")));
+        assertThat(breakdown.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("320.00")));
     }
 
     @Test
@@ -171,34 +176,34 @@ class PromotionDecoratorAndFactoryTest {
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(2)
-                        .lineTotal(new BigDecimal("200.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("200.00")))
                         .build()))
-                .subtotal(new BigDecimal("200.00"))
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
                 .build();
 
         PricingBreakdown noneApplied = new BuyTwoGetOneDecorator(new BaseCartPricing(), booksTwoPlusOne)
                 .calculate(twoBooks);
         assertThat(noneApplied.getAppliedDiscounts()).isEmpty();
-        assertThat(noneApplied.getTotalDiscount()).isEqualByComparingTo("0.00");
-        assertThat(noneApplied.getFinalTotal()).isEqualByComparingTo("200.00");
+        assertThat(noneApplied.getTotalDiscount()).isEqualTo(Money.zeroRon());
+        assertThat(noneApplied.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
 
         PricingContext sixBooks = PricingContext.builder()
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(6)
-                        .lineTotal(new BigDecimal("600.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("600.00")))
                         .build()))
-                .subtotal(new BigDecimal("600.00"))
+                .subtotal(Money.ofRon(new BigDecimal("600.00")))
                 .build();
 
         PricingBreakdown twoFree = new BuyTwoGetOneDecorator(new BaseCartPricing(), booksTwoPlusOne)
                 .calculate(sixBooks);
-        assertThat(twoFree.getTotalDiscount()).isEqualByComparingTo("200.00");
-        assertThat(twoFree.getFinalTotal()).isEqualByComparingTo("400.00");
+        assertThat(twoFree.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
+        assertThat(twoFree.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("400.00")));
     }
 
     @Test
@@ -207,31 +212,31 @@ class PromotionDecoratorAndFactoryTest {
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(2)
-                        .lineTotal(new BigDecimal("200.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("200.00")))
                         .build()))
-                .subtotal(new BigDecimal("200.00"))
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
                 .build();
 
         PricingBreakdown skipped = new ThresholdDiscountDecorator(new BaseCartPricing(), threshold50Off)
                 .calculate(belowThreshold);
         assertThat(skipped.getAppliedDiscounts()).isEmpty();
-        assertThat(skipped.getFinalTotal()).isEqualByComparingTo("200.00");
+        assertThat(skipped.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
 
         Promotion hugeDiscount = Promotion.builder()
                 .id(99L)
                 .name("Huge")
                 .type(PromotionType.THRESHOLD)
-                .discountValue(new BigDecimal("500.00"))
-                .minOrderAmount(new BigDecimal("100.00"))
+                .discountAmount(Money.ofRon(new BigDecimal("500.00")))
+                .minOrderAmount(Money.ofRon(new BigDecimal("100.00")))
                 .priority(1)
                 .build();
 
         PricingBreakdown clamped = new ThresholdDiscountDecorator(new BaseCartPricing(), hugeDiscount)
                 .calculate(belowThreshold);
-        assertThat(clamped.getTotalDiscount()).isEqualByComparingTo("200.00");
-        assertThat(clamped.getFinalTotal()).isEqualByComparingTo("0.00");
+        assertThat(clamped.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
+        assertThat(clamped.getFinalTotal()).isEqualTo(Money.zeroRon());
     }
 
     @Test
@@ -240,11 +245,11 @@ class PromotionDecoratorAndFactoryTest {
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(5)
-                        .lineTotal(new BigDecimal("500.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("500.00")))
                         .build()))
-                .subtotal(new BigDecimal("500.00"))
+                .subtotal(Money.ofRon(new BigDecimal("500.00")))
                 .build();
 
         when(promotionRepository.findAll(ArgumentMatchers.<Specification<Promotion>>any(), any(Sort.class)))
@@ -254,8 +259,8 @@ class PromotionDecoratorAndFactoryTest {
 
         assertThat(breakdown.getAppliedDiscounts()).hasSize(1);
         assertThat(breakdown.getAppliedDiscounts().get(0).getPromotionName()).isEqualTo("Ofertă Exclusivă 25%");
-        assertThat(breakdown.getTotalDiscount()).isEqualByComparingTo("125.00");
-        assertThat(breakdown.getFinalTotal()).isEqualByComparingTo("375.00");
+        assertThat(breakdown.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("125.00")));
+        assertThat(breakdown.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("375.00")));
     }
 
     @Test
@@ -264,7 +269,7 @@ class PromotionDecoratorAndFactoryTest {
                 .id(6L)
                 .name("Late Exclusive 25%")
                 .type(PromotionType.PERCENTAGE)
-                .discountValue(new BigDecimal("25.00"))
+                .discountPercentage(new BigDecimal("25.00"))
                 .priority(5)
                 .bundlePromotion(false)
                 .active(true)
@@ -274,11 +279,11 @@ class PromotionDecoratorAndFactoryTest {
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(3)
-                        .lineTotal(new BigDecimal("300.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("300.00")))
                         .build()))
-                .subtotal(new BigDecimal("300.00"))
+                .subtotal(Money.ofRon(new BigDecimal("300.00")))
                 .build();
 
         when(promotionRepository.findAll(ArgumentMatchers.<Specification<Promotion>>any(), any(Sort.class)))
@@ -288,7 +293,7 @@ class PromotionDecoratorAndFactoryTest {
 
         assertThat(breakdown.getAppliedDiscounts()).hasSize(1);
         assertThat(breakdown.getAppliedDiscounts().get(0).getPromotionName()).isEqualTo("2+1 Gratis la Cărți");
-        assertThat(breakdown.getFinalTotal()).isEqualByComparingTo("200.00");
+        assertThat(breakdown.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
     }
 
     @Test
@@ -297,7 +302,7 @@ class PromotionDecoratorAndFactoryTest {
                 .id(6L)
                 .name("Late Exclusive 25%")
                 .type(PromotionType.PERCENTAGE)
-                .discountValue(new BigDecimal("25.00"))
+                .discountPercentage(new BigDecimal("25.00"))
                 .priority(2)
                 .bundlePromotion(false)
                 .active(true)
@@ -307,11 +312,11 @@ class PromotionDecoratorAndFactoryTest {
                 .items(List.of(PricingLineItem.builder()
                         .productId(1L)
                         .category(ProductCategory.BOOKS)
-                        .unitPrice(new BigDecimal("100.00"))
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                         .quantity(1)
-                        .lineTotal(new BigDecimal("100.00"))
+                        .lineTotal(Money.ofRon(new BigDecimal("100.00")))
                         .build()))
-                .subtotal(new BigDecimal("100.00"))
+                .subtotal(Money.ofRon(new BigDecimal("100.00")))
                 .build();
 
         when(promotionRepository.findAll(ArgumentMatchers.<Specification<Promotion>>any(), any(Sort.class)))
@@ -321,8 +326,8 @@ class PromotionDecoratorAndFactoryTest {
 
         assertThat(breakdown.getAppliedDiscounts()).hasSize(1);
         assertThat(breakdown.getAppliedDiscounts().get(0).getPromotionName()).isEqualTo("Late Exclusive 25%");
-        assertThat(breakdown.getTotalDiscount()).isEqualByComparingTo("25.00");
-        assertThat(breakdown.getFinalTotal()).isEqualByComparingTo("75.00");
+        assertThat(breakdown.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("25.00")));
+        assertThat(breakdown.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("75.00")));
     }
 
     @Test
@@ -330,8 +335,8 @@ class PromotionDecoratorAndFactoryTest {
         PricingBreakdown nullResult = promotionService.calculatePricing(null);
         PricingBreakdown emptyResult = promotionService.calculatePricing(PricingContext.builder().build());
 
-        assertThat(nullResult.getFinalTotal()).isEqualByComparingTo("0.00");
-        assertThat(emptyResult.getFinalTotal()).isEqualByComparingTo("0.00");
+        assertThat(nullResult.getFinalTotal()).isEqualTo(Money.zeroRon());
+        assertThat(emptyResult.getFinalTotal()).isEqualTo(Money.zeroRon());
         verifyNoInteractions(promotionRepository);
     }
 }

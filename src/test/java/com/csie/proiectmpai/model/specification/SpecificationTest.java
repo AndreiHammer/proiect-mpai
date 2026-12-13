@@ -3,8 +3,10 @@ package com.csie.proiectmpai.model.specification;
 import com.csie.proiectmpai.audit.AuditAware;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.PromotionRepository;
 import com.csie.proiectmpai.utils.Constants;
@@ -51,7 +53,7 @@ class SpecificationTest {
                         .name("Clean Code")
                         .description("Guide to maintainable software")
                         .category(ProductCategory.BOOKS)
-                        .price(new BigDecimal("100.00"))
+                        .price(Money.ofRon(new BigDecimal("100.00")))
                         .stockQuantity(15)
                         .build(),
                 Product.builder()
@@ -59,7 +61,7 @@ class SpecificationTest {
                         .name("Wireless Headphones")
                         .description(null)
                         .category(ProductCategory.ELECTRONICS)
-                        .price(new BigDecimal("250.00"))
+                        .price(Money.ofRon(new BigDecimal("250.00")))
                         .stockQuantity(0)
                         .build(),
                 Product.builder()
@@ -67,7 +69,7 @@ class SpecificationTest {
                         .name("Wireless Ergonomic Mouse")
                         .description("Precision optical sensor")
                         .category(ProductCategory.ACCESSORIES)
-                        .price(new BigDecimal("180.00"))
+                        .price(Money.ofRon(new BigDecimal("180.00")))
                         .stockQuantity(5)
                         .build()
         ));
@@ -87,7 +89,7 @@ class SpecificationTest {
                         .description("15% off electronics")
                         .type(PromotionType.PERCENTAGE)
                         .targetCategory(ProductCategory.ELECTRONICS)
-                        .discountValue(new BigDecimal("15.00"))
+                        .discountPercentage(new BigDecimal("15.00"))
                         .priority(2)
                         .bundlePromotion(true)
                         .active(true)
@@ -96,8 +98,8 @@ class SpecificationTest {
                         .name("Threshold 50")
                         .description("50 RON off orders >= 300")
                         .type(PromotionType.THRESHOLD)
-                        .discountValue(new BigDecimal("50.00"))
-                        .minOrderAmount(new BigDecimal("300.00"))
+                        .discountAmount(Money.ofRon(new BigDecimal("50.00")))
+                        .minOrderAmount(Money.ofRon(new BigDecimal("300.00")))
                         .priority(3)
                         .bundlePromotion(true)
                         .active(true)
@@ -107,7 +109,7 @@ class SpecificationTest {
                         .description("Inactive promo")
                         .type(PromotionType.PERCENTAGE)
                         .targetCategory(ProductCategory.ACCESSORIES)
-                        .discountValue(new BigDecimal("10.00"))
+                        .discountPercentage(new BigDecimal("10.00"))
                         .priority(4)
                         .bundlePromotion(true)
                         .active(false)
@@ -257,18 +259,25 @@ class SpecificationTest {
     @Test
     void promotionEligibleForSubtotalChecksInclusiveMinimumAndNullSubtotal() {
         List<Promotion> belowThreshold = promotionRepository.findAll(
-                PromotionSpecification.eligibleForSubtotal(new BigDecimal("299.99")),
+                PromotionSpecification.eligibleForSubtotal(Money.ofRon(new BigDecimal("299.99"))),
                 BY_PRIORITY_ASC);
         assertThat(belowThreshold)
                 .extracting(Promotion::getName)
                 .containsExactly("Books 2+1", "Electronics 15%", "Inactive Accessories 10%");
 
         List<Promotion> atThreshold = promotionRepository.findAll(
-                PromotionSpecification.eligibleForSubtotal(new BigDecimal("300.00")),
+                PromotionSpecification.eligibleForSubtotal(Money.ofRon(new BigDecimal("300.00"))),
                 BY_PRIORITY_ASC);
         assertThat(atThreshold)
                 .extracting(Promotion::getName)
                 .containsExactly("Books 2+1", "Electronics 15%", "Threshold 50", "Inactive Accessories 10%");
+
+        List<Promotion> differentCurrency = promotionRepository.findAll(
+                PromotionSpecification.eligibleForSubtotal(Money.of(new BigDecimal("500.00"), CurrencyCode.EUR)),
+                BY_PRIORITY_ASC);
+        assertThat(differentCurrency)
+                .extracting(Promotion::getName)
+                .containsExactly("Books 2+1", "Electronics 15%", "Inactive Accessories 10%");
 
         List<Promotion> nullSubtotal = promotionRepository.findAll(
                 PromotionSpecification.eligibleForSubtotal(null),
@@ -283,7 +292,7 @@ class SpecificationTest {
         Specification<Promotion> composed = Specification.<Promotion>unrestricted()
                 .and(PromotionSpecification.isActive())
                 .and(PromotionSpecification.appliesToCategories(Set.of(ProductCategory.BOOKS, ProductCategory.ELECTRONICS)))
-                .and(PromotionSpecification.eligibleForSubtotal(new BigDecimal("500.00")));
+                .and(PromotionSpecification.eligibleForSubtotal(Money.ofRon(new BigDecimal("500.00"))));
 
         List<Promotion> result = promotionRepository.findAll(composed, BY_PRIORITY_ASC);
         assertThat(result)

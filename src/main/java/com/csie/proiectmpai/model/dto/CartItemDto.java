@@ -6,8 +6,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
-
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,8 +16,8 @@ public class CartItemDto {
     private String productSku;
     private String productName;
     private ProductCategory productCategory;
-    private BigDecimal unitPrice;
+    private MoneyDto unitPrice;
     private Integer quantity;
     private Integer availableStock;
-    private BigDecimal lineTotal;
+    private MoneyDto lineTotal;
 }

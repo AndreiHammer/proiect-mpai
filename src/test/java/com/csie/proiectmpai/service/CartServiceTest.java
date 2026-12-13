@@ -2,12 +2,15 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.AppliedDiscountDto;
 import com.csie.proiectmpai.model.dto.CartSummaryDto;
+import com.csie.proiectmpai.model.dto.MoneyDto;
 import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -53,7 +56,7 @@ class CartServiceTest {
                 .sku("BOOK-001")
                 .name("Clean Code")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(5)
                 .build();
     }
@@ -66,9 +69,10 @@ class CartServiceTest {
 
         assertThat(summary.getItems()).isEmpty();
         assertThat(summary.getTotalQuantity()).isZero();
-        assertThat(summary.getSubtotal()).isEqualByComparingTo("0.00");
-        assertThat(summary.getTotalDiscount()).isEqualByComparingTo("0.00");
-        assertThat(summary.getFinalTotal()).isEqualByComparingTo("0.00");
+        assertThat(summary.getSubtotal().getAmount()).isEqualByComparingTo("0.00");
+        assertThat(summary.getSubtotal().getCurrency()).isEqualTo(CurrencyCode.RON);
+        assertThat(summary.getTotalDiscount().getAmount()).isEqualByComparingTo("0.00");
+        assertThat(summary.getFinalTotal().getAmount()).isEqualByComparingTo("0.00");
         verifyNoInteractions(promotionService);
     }
 
@@ -78,15 +82,18 @@ class CartServiceTest {
         when(cartItemRepository.findAllByOrderByIdAsc()).thenReturn(List.of(item));
 
         PricingBreakdown breakdown = PricingBreakdown.builder()
-                .subtotal(new BigDecimal("300.00"))
+                .subtotal(Money.ofRon(new BigDecimal("300.00")))
                 .appliedDiscounts(List.of(AppliedDiscountDto.builder()
                         .promotionId(1L)
                         .promotionName("2+1 Free")
                         .promotionType(PromotionType.BUY_TWO_GET_ONE)
-                        .discountAmount(new BigDecimal("100.00"))
+                        .discountAmount(MoneyDto.builder()
+                                .amount(new BigDecimal("100.00"))
+                                .currency(CurrencyCode.RON)
+                                .build())
                         .build()))
-                .totalDiscount(new BigDecimal("100.00"))
-                .finalTotal(new BigDecimal("200.00"))
+                .totalDiscount(Money.ofRon(new BigDecimal("100.00")))
+                .finalTotal(Money.ofRon(new BigDecimal("200.00")))
                 .build();
         when(promotionService.calculatePricing(any(PricingContext.class))).thenReturn(breakdown);
 
@@ -94,9 +101,10 @@ class CartServiceTest {
 
         assertThat(summary.getItems()).hasSize(1);
         assertThat(summary.getTotalQuantity()).isEqualTo(3);
-        assertThat(summary.getSubtotal()).isEqualByComparingTo("300.00");
-        assertThat(summary.getTotalDiscount()).isEqualByComparingTo("100.00");
-        assertThat(summary.getFinalTotal()).isEqualByComparingTo("200.00");
+        assertThat(summary.getSubtotal().getAmount()).isEqualByComparingTo("300.00");
+        assertThat(summary.getSubtotal().getCurrency()).isEqualTo(CurrencyCode.RON);
+        assertThat(summary.getTotalDiscount().getAmount()).isEqualByComparingTo("100.00");
+        assertThat(summary.getFinalTotal().getAmount()).isEqualByComparingTo("200.00");
         assertThat(summary.getAppliedDiscounts()).hasSize(1);
     }
 

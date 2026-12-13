@@ -44,7 +44,7 @@
                                 <span class="sku" th:text="${item.productSku}">SKU-001</span>
                             </div>
                         </td>
-                        <td th:text="${#numbers.formatDecimal(item.unitPrice, 1, 2) + ' RON'}">0.00 RON</td>
+                        <td th:text="${#numbers.formatDecimal(item.unitPrice.amount, 1, 2) + ' ' + item.unitPrice.currency}">0.00 RON</td>
                         <td>
                             <form th:action="@{/cart/update}" method="post" class="inline-qty-form">
                                 <input type="hidden" name="cartItemId" th:value="${item.id}">
@@ -59,7 +59,7 @@
                             </form>
                         </td>
                         <td class="cart-line-total"
-                            th:text="${#numbers.formatDecimal(item.lineTotal, 1, 2) + ' RON'}">0.00 RON</td>
+                            th:text="${#numbers.formatDecimal(item.lineTotal.amount, 1, 2) + ' ' + item.lineTotal.currency}">0.00 RON</td>
                         <td>
                             <form th:action="@{/cart/remove}" method="post">
                                 <input type="hidden" name="cartItemId" th:value="${item.id}">
@@ -85,7 +85,7 @@
 
                 <div class="summary-row">
                     <span>Subtotal</span>
-                    <strong th:text="${#numbers.formatDecimal(cart.subtotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                    <strong th:text="${#numbers.formatDecimal(cart.subtotal.amount, 1, 2) + ' ' + cart.subtotal.currency}">0.00 RON</strong>
                 </div>
 
                 <div class="discounts-section">
@@ -100,7 +100,7 @@
                                 <div class="discount-type" th:text="${discount.promotionType.displayName}">Type</div>
                             </div>
                             <span class="discount-amount"
-                                  th:text="${'-' + #numbers.formatDecimal(discount.discountAmount, 1, 2) + ' RON'}">
+                                  th:text="${'-' + #numbers.formatDecimal(discount.discountAmount.amount, 1, 2) + ' ' + discount.discountAmount.currency}">
                                 -0.00 RON
                             </span>
                         </li>
@@ -109,12 +109,12 @@
 
                 <div class="summary-row summary-discount">
                     <span>Total Discount</span>
-                    <strong th:text="${'-' + #numbers.formatDecimal(cart.totalDiscount, 1, 2) + ' RON'}">-0.00 RON</strong>
+                    <strong th:text="${'-' + #numbers.formatDecimal(cart.totalDiscount.amount, 1, 2) + ' ' + cart.totalDiscount.currency}">-0.00 RON</strong>
                 </div>
 
                 <div class="summary-row summary-total">
                     <span>Final Total</span>
-                    <strong th:text="${#numbers.formatDecimal(cart.finalTotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                    <strong th:text="${#numbers.formatDecimal(cart.finalTotal.amount, 1, 2) + ' ' + cart.finalTotal.currency}">0.00 RON</strong>
                 </div>
             </div>
 

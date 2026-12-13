@@ -118,7 +118,7 @@
 
             <div class="product-footer">
                 <span class="product-price"
-                      th:text="${#numbers.formatDecimal(product.price, 1, 2) + ' RON'}">0.00 RON</span>
+                      th:text="${#numbers.formatDecimal(product.price.amount, 1, 2) + ' ' + product.price.currency}">0.00 RON</span>
 
                 <span th:if="${product.stockQuantity != null and product.stockQuantity > 0}"
                       class="badge badge-in-stock"

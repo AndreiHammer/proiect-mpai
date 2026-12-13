@@ -1,8 +1,8 @@
 package com.csie.proiectmpai.api;
 
-import com.csie.proiectmpai.model.dto.CatalogFilterForm;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.form.CatalogFilterForm;
 import com.csie.proiectmpai.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

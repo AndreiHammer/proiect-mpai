@@ -10,6 +10,7 @@ import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.AuditEventRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -82,9 +83,9 @@ class OrderAndAuditServiceTest {
                 .customerEmail("andrei@example.com")
                 .shippingAddress("Bucuresti")
                 .status(OrderStatus.NEW)
-                .subtotal(new BigDecimal("100.00"))
-                .totalDiscount(BigDecimal.ZERO)
-                .finalTotal(new BigDecimal("100.00"))
+                .subtotal(Money.ofRon(new BigDecimal("100.00")))
+                .totalDiscount(Money.zeroRon())
+                .finalTotal(Money.ofRon(new BigDecimal("100.00")))
                 .build();
 
         when(customerOrderRepository.findWithItemsById(1L)).thenReturn(Optional.of(order));
@@ -112,24 +113,24 @@ class OrderAndAuditServiceTest {
                 .customerEmail("maria@example.com")
                 .shippingAddress("Cluj")
                 .status(OrderStatus.PAID)
-                .subtotal(new BigDecimal("200.00"))
-                .totalDiscount(BigDecimal.ZERO)
-                .finalTotal(new BigDecimal("200.00"))
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
+                .totalDiscount(Money.zeroRon())
+                .finalTotal(Money.ofRon(new BigDecimal("200.00")))
                 .build();
 
         order.addItem(OrderItem.builder()
                 .productId(10L)
                 .productName("Existing Book")
-                .unitPrice(new BigDecimal("100.00"))
+                .unitPrice(Money.ofRon(new BigDecimal("100.00")))
                 .quantity(2)
-                .lineTotal(new BigDecimal("200.00"))
+                .lineTotal(Money.ofRon(new BigDecimal("200.00")))
                 .build());
         order.addItem(OrderItem.builder()
                 .productId(99L)
                 .productName("Deleted Product")
-                .unitPrice(new BigDecimal("50.00"))
+                .unitPrice(Money.ofRon(new BigDecimal("50.00")))
                 .quantity(1)
-                .lineTotal(new BigDecimal("50.00"))
+                .lineTotal(Money.ofRon(new BigDecimal("50.00")))
                 .build());
 
         Product existingProduct = Product.builder().id(10L).stockQuantity(5).build();

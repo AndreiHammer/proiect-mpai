@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,9 +16,9 @@ public class CartSummaryDto {
     @Builder.Default
     private List<CartItemDto> items = new ArrayList<>();
     private int totalQuantity;
-    private BigDecimal subtotal;
+    private MoneyDto subtotal;
     @Builder.Default
     private List<AppliedDiscountDto> appliedDiscounts = new ArrayList<>();
-    private BigDecimal totalDiscount;
-    private BigDecimal finalTotal;
+    private MoneyDto totalDiscount;
+    private MoneyDto finalTotal;
 }

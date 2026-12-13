@@ -1,8 +1,9 @@
-package com.csie.proiectmpai.model.dto;
+package com.csie.proiectmpai.model.form;
 
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
@@ -36,9 +37,14 @@ public class PromotionForm {
 
     private ProductCategory targetCategory;
 
-    @DecimalMin(value = "0.00", message = "Discount value cannot be negative")
-    @Digits(integer = 10, fraction = 2, message = "Discount value must have at most 10 integer digits and 2 decimals")
-    private BigDecimal discountValue;
+    @DecimalMin(value = "0.00", message = "Discount percentage cannot be negative")
+    @DecimalMax(value = "100.00", message = "Discount percentage must be at most 100")
+    @Digits(integer = 3, fraction = 2, message = "Discount percentage must have at most 3 integer digits and 2 decimals")
+    private BigDecimal discountPercentage;
+
+    @DecimalMin(value = "0.00", message = "Discount amount cannot be negative")
+    @Digits(integer = 10, fraction = 2, message = "Discount amount must have at most 10 integer digits and 2 decimals")
+    private BigDecimal discountAmount;
 
     @DecimalMin(value = "0.00", message = "Minimum order amount cannot be negative")
     @Digits(integer = 10, fraction = 2, message = "Minimum order amount must have at most 10 integer digits and 2 decimals")
@@ -54,18 +60,22 @@ public class PromotionForm {
     @Builder.Default
     private boolean active = true;
 
-    @AssertTrue(message = "Discount value must be > 0 (and <= 100 for percentage promotions)")
-    public boolean isDiscountValueValidForType() {
-        if (type == null || type == PromotionType.BUY_TWO_GET_ONE) {
+    @AssertTrue(message = "Discount percentage must be > 0 and <= 100 for percentage promotions")
+    public boolean isDiscountPercentageValidForType() {
+        if (type != PromotionType.PERCENTAGE) {
             return true;
         }
-        if (discountValue == null || discountValue.compareTo(BigDecimal.ZERO) <= 0) {
-            return false;
+        return discountPercentage != null
+                && discountPercentage.compareTo(BigDecimal.ZERO) > 0
+                && discountPercentage.compareTo(new BigDecimal("100.00")) <= 0;
+    }
+
+    @AssertTrue(message = "Discount amount must be greater than 0 for threshold promotions")
+    public boolean isDiscountAmountValidForType() {
+        if (type != PromotionType.THRESHOLD) {
+            return true;
         }
-        if (type == PromotionType.PERCENTAGE) {
-            return discountValue.compareTo(new BigDecimal("100.00")) <= 0;
-        }
-        return true;
+        return discountAmount != null && discountAmount.compareTo(BigDecimal.ZERO) > 0;
     }
 
     @AssertTrue(message = "Minimum order amount must be greater than 0 for threshold promotions")

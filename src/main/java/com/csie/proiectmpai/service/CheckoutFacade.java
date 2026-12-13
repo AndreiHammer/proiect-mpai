@@ -6,6 +6,8 @@ import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.form.CheckoutForm;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -16,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -25,7 +26,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
 import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
@@ -52,7 +52,7 @@ public class CheckoutFacade {
         cartItemRepository.deleteAll();
         publishOrderCreatedEvent(savedOrder, affectedProducts);
 
-        log.info("Order {} placed for '{}' with {} item(s), total={} RON",
+        log.info("Order {} placed for '{}' with {} item(s), total={}",
                 savedOrder.getOrderNumber(),
                 savedOrder.getCustomerName(),
                 cartItems.size(),
@@ -104,10 +104,11 @@ public class CheckoutFacade {
                 .map(mpaiShopMapper::toPricingLineItem)
                 .toList();
 
-        final BigDecimal subtotal = scaleMoney(pricingLineItems.stream()
+        final Money subtotal = pricingLineItems.stream()
                 .map(PricingLineItem::getLineTotal)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+                .reduce(Money::add)
+                .orElseGet(Money::zeroRon);
 
         final PricingContext pricingContext = PricingContext.builder()
                 .items(pricingLineItems)
@@ -159,7 +160,7 @@ public class CheckoutFacade {
                 .orderNumber(savedOrder.getOrderNumber())
                 .previousStatus(null)
                 .newStatus(savedOrder.getStatus())
-                .message(String.format("Order %s placed by %s (total: %s RON)",
+                .message(String.format("Order %s placed by %s (total: %s)",
                         savedOrder.getOrderNumber(), savedOrder.getCustomerName(), savedOrder.getFinalTotal()))
                 .affectedProducts(affectedProducts)
                 .build());
@@ -183,9 +184,10 @@ public class CheckoutFacade {
             return null;
         }
         final String summary = appliedDiscounts.stream()
-                .map(discount -> String.format("%s (-%s RON)",
+                .map(discount -> String.format("%s (-%s %s)",
                         discount.getPromotionName(),
-                        discount.getDiscountAmount()))
+                        discount.getDiscountAmount().getAmount().toPlainString(),
+                        discount.getDiscountAmount().getCurrency()))
                 .collect(Collectors.joining("; "));
         return summary.length() > 1000 ? summary.substring(0, 1000) : summary;
     }

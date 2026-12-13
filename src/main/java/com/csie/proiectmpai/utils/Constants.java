@@ -46,4 +46,8 @@ public final class Constants {
     public static final String PROMOTION_FIELD_TARGET_CATEGORY = "targetCategory";
     public static final String PROMOTION_FIELD_MIN_ORDER_AMOUNT = "minOrderAmount";
     public static final String PROMOTION_FIELD_PRIORITY = "priority";
+
+    // Money embeddable field names (JPA Criteria)
+    public static final String MONEY_FIELD_AMOUNT = "amount";
+    public static final String MONEY_FIELD_CURRENCY_CODE = "currencyCode";
 }

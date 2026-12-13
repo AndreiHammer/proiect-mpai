@@ -1,7 +1,9 @@
 package com.csie.proiectmpai.model.specification;
 
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.criteria.Path;
 import lombok.NoArgsConstructor;
@@ -31,16 +33,23 @@ public class PromotionSpecification {
         };
     }
 
-    public static Specification<Promotion> eligibleForSubtotal(BigDecimal subtotal) {
+    public static Specification<Promotion> eligibleForSubtotal(Money subtotal) {
         return (root, query, criteriaBuilder) -> {
-            Path<BigDecimal> minOrderAmount = root.get(Constants.PROMOTION_FIELD_MIN_ORDER_AMOUNT);
-            var noMinimum = criteriaBuilder.isNull(minOrderAmount);
+            final var minOrderPath = root.get(Constants.PROMOTION_FIELD_MIN_ORDER_AMOUNT);
+            final Path<BigDecimal> minOrderAmount = minOrderPath.get(Constants.MONEY_FIELD_AMOUNT);
+            final Path<CurrencyCode> minOrderCurrency = minOrderPath.get(Constants.MONEY_FIELD_CURRENCY_CODE);
+            final var noMinimum = criteriaBuilder.isNull(minOrderAmount);
 
             if (subtotal == null) {
                 return noMinimum;
             }
 
-            return criteriaBuilder.or(noMinimum, criteriaBuilder.lessThanOrEqualTo(minOrderAmount, subtotal));
+            final var meetsMinimum = criteriaBuilder.and(
+                    criteriaBuilder.equal(minOrderCurrency, subtotal.getCurrencyCode()),
+                    criteriaBuilder.lessThanOrEqualTo(minOrderAmount, subtotal.getAmount())
+            );
+
+            return criteriaBuilder.or(noMinimum, meetsMinimum);
         };
     }
 }

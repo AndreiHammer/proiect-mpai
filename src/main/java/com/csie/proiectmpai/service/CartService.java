@@ -3,6 +3,7 @@ package com.csie.proiectmpai.service;
 import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -11,12 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-
-import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
 
 @Service
 @Slf4j
@@ -45,7 +43,7 @@ public class CartService {
                 .toList();
 
         final int totalQuantity = calculateTotalQuantity(cartItems);
-        final BigDecimal subtotal = calculateSubtotal(pricingItems);
+        final Money subtotal = calculateSubtotal(pricingItems);
         final PricingContext context = buildPricingContext(pricingItems, subtotal);
 
         final PricingBreakdown breakdown = promotionService.calculatePricing(context);
@@ -56,15 +54,15 @@ public class CartService {
         return CartSummaryDto.builder()
                 .items(items)
                 .totalQuantity(totalQuantity)
-                .subtotal(breakdown.getSubtotal())
+                .subtotal(mpaiShopMapper.toMoneyDto(breakdown.getSubtotal()))
                 .appliedDiscounts(breakdown.getAppliedDiscounts())
-                .totalDiscount(breakdown.getTotalDiscount())
-                .finalTotal(breakdown.getFinalTotal())
+                .totalDiscount(mpaiShopMapper.toMoneyDto(breakdown.getTotalDiscount()))
+                .finalTotal(mpaiShopMapper.toMoneyDto(breakdown.getFinalTotal()))
                 .build();
     }
 
     private CartSummaryDto buildEmptyCartSummary() {
-        final BigDecimal zero = scaleMoney(BigDecimal.ZERO);
+        final MoneyDto zero = mpaiShopMapper.toMoneyDto(Money.zeroRon());
         return CartSummaryDto.builder()
                 .totalQuantity(0)
                 .subtotal(zero)
@@ -81,14 +79,15 @@ public class CartService {
                 .sum();
     }
 
-    private BigDecimal calculateSubtotal(List<PricingLineItem> pricingItems) {
-        return scaleMoney(pricingItems.stream()
+    private Money calculateSubtotal(List<PricingLineItem> pricingItems) {
+        return pricingItems.stream()
                 .map(PricingLineItem::getLineTotal)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+                .reduce(Money::add)
+                .orElseGet(Money::zeroRon);
     }
 
-    private PricingContext buildPricingContext(List<PricingLineItem> pricingItems, BigDecimal subtotal) {
+    private PricingContext buildPricingContext(List<PricingLineItem> pricingItems, Money subtotal) {
         return PricingContext.builder()
                 .items(pricingItems)
                 .subtotal(subtotal)

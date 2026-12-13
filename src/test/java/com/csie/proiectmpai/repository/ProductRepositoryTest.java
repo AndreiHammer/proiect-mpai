@@ -3,6 +3,7 @@ package com.csie.proiectmpai.repository;
 import com.csie.proiectmpai.audit.AuditAware;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.valueobject.Money;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -31,21 +32,21 @@ class ProductRepositoryTest {
                 .sku("HOME-Z")
                 .name("Zeta Lamp")
                 .category(ProductCategory.HOME)
-                .price(new BigDecimal("140.00"))
+                .price(Money.ofRon(new BigDecimal("140.00")))
                 .stockQuantity(5)
                 .build();
         Product alpha = Product.builder()
                 .sku("BOOK-A")
                 .name("Alpha Book")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("90.00"))
+                .price(Money.ofRon(new BigDecimal("90.00")))
                 .stockQuantity(10)
                 .build();
         Product mid = Product.builder()
                 .sku("ACC-M")
                 .name("Mid Mouse")
                 .category(ProductCategory.ACCESSORIES)
-                .price(new BigDecimal("120.00"))
+                .price(Money.ofRon(new BigDecimal("120.00")))
                 .stockQuantity(3)
                 .build();
 
@@ -64,7 +65,7 @@ class ProductRepositoryTest {
                 .sku("BOOK-001")
                 .name("Clean Code")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build());
 
@@ -85,7 +86,7 @@ class ProductRepositoryTest {
                 .name("Test Mechanical Switch Set")
                 .description("Tactile switches")
                 .category(ProductCategory.ACCESSORIES)
-                .price(new BigDecimal("79.99"))
+                .price(Money.ofRon(new BigDecimal("79.99")))
                 .stockQuantity(20)
                 .build();
 

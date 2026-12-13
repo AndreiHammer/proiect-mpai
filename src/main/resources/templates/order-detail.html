@@ -43,10 +43,10 @@
                         <tbody>
                         <tr th:each="item : ${order.items}">
                             <td class="cart-product-name" th:text="${item.productName}">Product Name</td>
-                            <td th:text="${#numbers.formatDecimal(item.unitPrice, 1, 2) + ' RON'}">0.00 RON</td>
+                            <td th:text="${#numbers.formatDecimal(item.unitPrice.amount, 1, 2) + ' ' + item.unitPrice.currency}">0.00 RON</td>
                             <td th:text="${item.quantity}">1</td>
                             <td class="cart-line-total"
-                                th:text="${#numbers.formatDecimal(item.lineTotal, 1, 2) + ' RON'}">0.00 RON</td>
+                                th:text="${#numbers.formatDecimal(item.lineTotal.amount, 1, 2) + ' ' + item.lineTotal.currency}">0.00 RON</td>
                         </tr>
                         </tbody>
                     </table>
@@ -97,7 +97,7 @@
                 <h2>Order Summary</h2>
                 <div class="summary-row">
                     <span>Subtotal</span>
-                    <strong th:text="${#numbers.formatDecimal(order.subtotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                    <strong th:text="${#numbers.formatDecimal(order.subtotal.amount, 1, 2) + ' ' + order.subtotal.currency}">0.00 RON</strong>
                 </div>
 
                 <div th:if="${order.appliedPromotionsSummary != null}" class="discounts-section">
@@ -107,12 +107,12 @@
 
                 <div class="summary-row summary-discount">
                     <span>Total Discount</span>
-                    <strong th:text="${'-' + #numbers.formatDecimal(order.totalDiscount, 1, 2) + ' RON'}">-0.00 RON</strong>
+                    <strong th:text="${'-' + #numbers.formatDecimal(order.totalDiscount.amount, 1, 2) + ' ' + order.totalDiscount.currency}">-0.00 RON</strong>
                 </div>
 
                 <div class="summary-row summary-total">
                     <span>Final Total</span>
-                    <strong th:text="${#numbers.formatDecimal(order.finalTotal, 1, 2) + ' RON'}">0.00 RON</strong>
+                    <strong th:text="${#numbers.formatDecimal(order.finalTotal.amount, 1, 2) + ' ' + order.finalTotal.currency}">0.00 RON</strong>
                 </div>
             </div>
 

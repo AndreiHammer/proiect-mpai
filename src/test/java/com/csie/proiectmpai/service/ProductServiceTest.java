@@ -1,10 +1,12 @@
 package com.csie.proiectmpai.service;
 
-import com.csie.proiectmpai.model.dto.CatalogFilterForm;
 import com.csie.proiectmpai.model.dto.ProductDto;
-import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
+import com.csie.proiectmpai.model.form.CatalogFilterForm;
+import com.csie.proiectmpai.model.form.ProductForm;
+import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.ProductRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +53,7 @@ class ProductServiceTest {
                 .name("Clean Code")
                 .description("Maintainable software guide")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build();
 
@@ -61,7 +63,7 @@ class ProductServiceTest {
                 .name("Wireless Headphones")
                 .description("Active noise cancellation")
                 .category(ProductCategory.ELECTRONICS)
-                .price(new BigDecimal("200.00"))
+                .price(Money.ofRon(new BigDecimal("200.00")))
                 .stockQuantity(8)
                 .build();
 
@@ -71,7 +73,7 @@ class ProductServiceTest {
                 .name("Wireless Ergonomic Mouse")
                 .description("Precision optical sensor")
                 .category(ProductCategory.ACCESSORIES)
-                .price(new BigDecimal("180.00"))
+                .price(Money.ofRon(new BigDecimal("180.00")))
                 .stockQuantity(0)
                 .build();
     }
@@ -166,7 +168,8 @@ class ProductServiceTest {
         assertThat(created.getSku()).isEqualTo("NEW-001");
         assertThat(created.getName()).isEqualTo("Domain-Driven Design");
         assertThat(created.getDescription()).isEqualTo("Eric Evans");
-        assertThat(created.getPrice()).isEqualByComparingTo("150.50");
+        assertThat(created.getPrice().getAmount()).isEqualByComparingTo("150.50");
+        assertThat(created.getPrice().getCurrency()).isEqualTo(CurrencyCode.RON);
 
         when(productRepository.findBySkuIgnoreCase("BOOK-001")).thenReturn(Optional.of(cleanCode));
         ProductForm duplicateForm = ProductForm.builder()
@@ -201,7 +204,8 @@ class ProductServiceTest {
 
         assertThat(updated.getName()).isEqualTo("Clean Code 2nd Ed");
         assertThat(updated.getDescription()).isNull();
-        assertThat(updated.getPrice()).isEqualByComparingTo("115.20");
+        assertThat(updated.getPrice().getAmount()).isEqualByComparingTo("115.20");
+        assertThat(updated.getPrice().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(updated.getStockQuantity()).isEqualTo(20);
 
         ProductForm conflictingSku = ProductForm.builder()

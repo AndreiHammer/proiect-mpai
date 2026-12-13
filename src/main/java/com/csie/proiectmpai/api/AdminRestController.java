@@ -2,10 +2,10 @@ package com.csie.proiectmpai.api;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
-import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.dto.PromotionDto;
-import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.form.ProductForm;
+import com.csie.proiectmpai.model.form.PromotionForm;
 import com.csie.proiectmpai.service.AuditService;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;

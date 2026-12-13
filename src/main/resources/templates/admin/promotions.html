@@ -66,19 +66,35 @@
 
                 <div class="form-grid">
                     <div class="form-field">
-                        <label for="discountValue">Discount Value</label>
-                        <input id="discountValue" type="number" step="0.01" min="0" th:field="*{discountValue}"
-                               placeholder="e.g. 15.00">
+                        <label for="discountPercentage">Discount Percentage (%)</label>
+                        <input id="discountPercentage" type="number" step="0.01" min="0" max="100"
+                               th:field="*{discountPercentage}"
+                               placeholder="e.g. 15.00 (Percentage)">
                         <span class="field-error"
-                              th:if="${#fields.hasErrors('discountValue')}"
-                              th:errors="*{discountValue}">Discount error</span>
+                              th:if="${#fields.hasErrors('discountPercentage')}"
+                              th:errors="*{discountPercentage}">Discount percentage error</span>
                         <span class="field-error"
-                              th:if="${#fields.hasErrors('discountValueValidForType')}"
-                              th:errors="*{discountValueValidForType}">Discount rule error</span>
+                              th:if="${#fields.hasErrors('discountPercentageValidForType')}"
+                              th:errors="*{discountPercentageValidForType}">Discount percentage rule error</span>
                     </div>
 
                     <div class="form-field">
-                        <label for="minOrderAmount">Min Order Amount</label>
+                        <label for="discountAmount">Discount Amount (RON)</label>
+                        <input id="discountAmount" type="number" step="0.01" min="0"
+                               th:field="*{discountAmount}"
+                               placeholder="e.g. 50.00 (Threshold)">
+                        <span class="field-error"
+                              th:if="${#fields.hasErrors('discountAmount')}"
+                              th:errors="*{discountAmount}">Discount amount error</span>
+                        <span class="field-error"
+                              th:if="${#fields.hasErrors('discountAmountValidForType')}"
+                              th:errors="*{discountAmountValidForType}">Discount amount rule error</span>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="minOrderAmount">Min Order Amount (RON)</label>
                         <input id="minOrderAmount" type="number" step="0.01" min="0" th:field="*{minOrderAmount}"
                                placeholder="Optional">
                         <span class="field-error"
@@ -88,14 +104,14 @@
                               th:if="${#fields.hasErrors('minOrderAmountValidForThreshold')}"
                               th:errors="*{minOrderAmountValidForThreshold}">Threshold error</span>
                     </div>
-                </div>
 
-                <div class="form-field">
-                    <label for="priority">Priority (lower runs first)</label>
-                    <input id="priority" type="number" min="0" th:field="*{priority}" required>
-                    <span class="field-error" th:if="${#fields.hasErrors('priority')}" th:errors="*{priority}">
-                        Priority error
-                    </span>
+                    <div class="form-field">
+                        <label for="priority">Priority (lower runs first)</label>
+                        <input id="priority" type="number" min="0" th:field="*{priority}" required>
+                        <span class="field-error" th:if="${#fields.hasErrors('priority')}" th:errors="*{priority}">
+                            Priority error
+                        </span>
+                    </div>
                 </div>
 
                 <div class="checkbox-row">
@@ -150,10 +166,12 @@
                             <div th:text="${promo.targetCategory != null ? 'Category: ' + promo.targetCategory : 'Entire cart'}">
                                 Entire cart
                             </div>
-                            <div class="discount-type" th:if="${promo.discountValue != null}"
-                                 th:text="${'Value: ' + #numbers.formatDecimal(promo.discountValue, 1, 2)}">Value</div>
+                            <div class="discount-type" th:if="${promo.discountPercentage != null}"
+                                 th:text="${'Discount: ' + #numbers.formatDecimal(promo.discountPercentage, 1, 2) + '%'}">Discount %</div>
+                            <div class="discount-type" th:if="${promo.discountAmount != null}"
+                                 th:text="${'Discount: ' + #numbers.formatDecimal(promo.discountAmount.amount, 1, 2) + ' ' + promo.discountAmount.currency}">Discount Amount</div>
                             <div class="discount-type" th:if="${promo.minOrderAmount != null}"
-                                 th:text="${'Min: ' + #numbers.formatDecimal(promo.minOrderAmount, 1, 2) + ' RON'}">Min</div>
+                                 th:text="${'Min: ' + #numbers.formatDecimal(promo.minOrderAmount.amount, 1, 2) + ' ' + promo.minOrderAmount.currency}">Min</div>
                         </td>
                         <td>
                             <span class="badge"

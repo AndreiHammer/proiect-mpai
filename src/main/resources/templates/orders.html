@@ -56,10 +56,10 @@
                     </td>
                     <td>
                         <div class="cart-line-total"
-                             th:text="${#numbers.formatDecimal(order.finalTotal, 1, 2) + ' RON'}">0.00 RON</div>
-                        <div th:if="${order.totalDiscount != null and order.totalDiscount.signum() > 0}"
+                             th:text="${#numbers.formatDecimal(order.finalTotal.amount, 1, 2) + ' ' + order.finalTotal.currency}">0.00 RON</div>
+                        <div th:if="${order.totalDiscount != null and order.totalDiscount.amount != null and order.totalDiscount.amount.signum() > 0}"
                              class="discount-type"
-                             th:text="${'Saved ' + #numbers.formatDecimal(order.totalDiscount, 1, 2) + ' RON'}">
+                             th:text="${'Saved ' + #numbers.formatDecimal(order.totalDiscount.amount, 1, 2) + ' ' + order.totalDiscount.currency}">
                             Saved 0.00 RON
                         </div>
                     </td>

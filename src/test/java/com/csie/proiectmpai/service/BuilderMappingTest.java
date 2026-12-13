@@ -2,13 +2,12 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.CartItemDto;
+import com.csie.proiectmpai.model.dto.MoneyDto;
 import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.dto.OrderItemDto;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.dto.ProductDto;
-import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.dto.PromotionDto;
-import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
@@ -16,10 +15,14 @@ import com.csie.proiectmpai.model.entity.OrderItem;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.form.ProductForm;
+import com.csie.proiectmpai.model.form.PromotionForm;
+import com.csie.proiectmpai.model.valueobject.Money;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -39,7 +42,7 @@ class BuilderMappingTest {
                 .name("Laptop Backpack")
                 .description("Waterproof 16 inch")
                 .category(ProductCategory.ACCESSORIES)
-                .price(new BigDecimal("160.00"))
+                .price(Money.ofRon(new BigDecimal("160.00")))
                 .stockQuantity(9)
                 .build();
 
@@ -60,7 +63,7 @@ class BuilderMappingTest {
                 .name("Clean Code")
                 .description("Software craftsmanship")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build();
 
@@ -71,7 +74,8 @@ class BuilderMappingTest {
         assertThat(dto.getName()).isEqualTo("Clean Code");
         assertThat(dto.getDescription()).isEqualTo("Software craftsmanship");
         assertThat(dto.getProductCategory()).isEqualTo(ProductCategory.BOOKS);
-        assertThat(dto.getPrice()).isEqualByComparingTo("100.00");
+        assertThat(dto.getPrice().getAmount()).isEqualByComparingTo("100.00");
+        assertThat(dto.getPrice().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(dto.getStockQuantity()).isEqualTo(15);
     }
 
@@ -81,7 +85,7 @@ class BuilderMappingTest {
                 .sku("HOME-001")
                 .name("Desk Lamp")
                 .category(ProductCategory.HOME)
-                .price(new BigDecimal("140.00"))
+                .price(Money.ofRon(new BigDecimal("140.00")))
                 .stockQuantity(4)
                 .build();
 
@@ -99,7 +103,7 @@ class BuilderMappingTest {
                 .sku("BOOK-001")
                 .name("Clean Code")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build();
 
@@ -115,18 +119,20 @@ class BuilderMappingTest {
         assertThat(itemDto.getProductSku()).isEqualTo("BOOK-001");
         assertThat(itemDto.getProductName()).isEqualTo("Clean Code");
         assertThat(itemDto.getProductCategory()).isEqualTo(ProductCategory.BOOKS);
-        assertThat(itemDto.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(itemDto.getUnitPrice().getAmount()).isEqualByComparingTo("100.00");
+        assertThat(itemDto.getUnitPrice().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(itemDto.getQuantity()).isEqualTo(3);
         assertThat(itemDto.getAvailableStock()).isEqualTo(15);
-        assertThat(itemDto.getLineTotal()).isEqualByComparingTo("300.00");
+        assertThat(itemDto.getLineTotal().getAmount()).isEqualByComparingTo("300.00");
+        assertThat(itemDto.getLineTotal().getCurrency()).isEqualTo(CurrencyCode.RON);
 
         PricingLineItem lineItem = mapper.toPricingLineItem(cartItem);
         assertThat(lineItem.getProductId()).isEqualTo(1L);
         assertThat(lineItem.getProductName()).isEqualTo("Clean Code");
         assertThat(lineItem.getCategory()).isEqualTo(ProductCategory.BOOKS);
-        assertThat(lineItem.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(lineItem.getUnitPrice()).isEqualTo(Money.ofRon(new BigDecimal("100.00")));
         assertThat(lineItem.getQuantity()).isEqualTo(3);
-        assertThat(lineItem.getLineTotal()).isEqualByComparingTo("300.00");
+        assertThat(lineItem.getLineTotal()).isEqualTo(Money.ofRon(new BigDecimal("300.00")));
     }
 
     @Test
@@ -147,7 +153,8 @@ class BuilderMappingTest {
                 .build();
 
         CartItemDto dto = mapper.toCartItemDto(item);
-        assertThat(dto.getLineTotal()).isEqualByComparingTo("0.00");
+        assertThat(dto.getLineTotal().getAmount()).isEqualByComparingTo("0.00");
+        assertThat(dto.getLineTotal().getCurrency()).isEqualTo(CurrencyCode.RON);
     }
 
     @Test
@@ -158,8 +165,8 @@ class BuilderMappingTest {
                 .description("Cart >= 300")
                 .type(PromotionType.THRESHOLD)
                 .targetCategory(null)
-                .discountValue(new BigDecimal("50.00"))
-                .minOrderAmount(new BigDecimal("300.00"))
+                .discountAmount(Money.ofRon(new BigDecimal("50.00")))
+                .minOrderAmount(Money.ofRon(new BigDecimal("300.00")))
                 .priority(3)
                 .bundlePromotion(true)
                 .active(true)
@@ -170,8 +177,11 @@ class BuilderMappingTest {
         assertThat(dto.getName()).isEqualTo("50 RON Off");
         assertThat(dto.getType()).isEqualTo(PromotionType.THRESHOLD);
         assertThat(dto.getTargetCategory()).isNull();
-        assertThat(dto.getDiscountValue()).isEqualByComparingTo("50.00");
-        assertThat(dto.getMinOrderAmount()).isEqualByComparingTo("300.00");
+        assertThat(dto.getDiscountPercentage()).isNull();
+        assertThat(dto.getDiscountAmount().getAmount()).isEqualByComparingTo("50.00");
+        assertThat(dto.getDiscountAmount().getCurrency()).isEqualTo(CurrencyCode.RON);
+        assertThat(dto.getMinOrderAmount().getAmount()).isEqualByComparingTo("300.00");
+        assertThat(dto.getMinOrderAmount().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(dto.getPriority()).isEqualTo(3);
         assertThat(dto.isBundlePromotion()).isTrue();
         assertThat(dto.isActive()).isTrue();
@@ -184,7 +194,7 @@ class BuilderMappingTest {
                 .sku("BOOK-001")
                 .name("Clean Code")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build();
         CartItem cartItem = CartItem.builder().product(book).quantity(2).build();
@@ -192,9 +202,9 @@ class BuilderMappingTest {
         OrderItem orderItem = mapper.toOrderItem(cartItem);
         assertThat(orderItem.getProductId()).isEqualTo(1L);
         assertThat(orderItem.getProductName()).isEqualTo("Clean Code");
-        assertThat(orderItem.getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(orderItem.getUnitPrice()).isEqualTo(Money.ofRon(new BigDecimal("100.00")));
         assertThat(orderItem.getQuantity()).isEqualTo(2);
-        assertThat(orderItem.getLineTotal()).isEqualByComparingTo("200.00");
+        assertThat(orderItem.getLineTotal()).isEqualTo(Money.ofRon(new BigDecimal("200.00")));
 
         CustomerOrder order = CustomerOrder.builder()
                 .id(9L)
@@ -203,9 +213,9 @@ class BuilderMappingTest {
                 .customerEmail("andrei@example.com")
                 .shippingAddress("Bucuresti")
                 .status(OrderStatus.NEW)
-                .subtotal(new BigDecimal("200.00"))
-                .totalDiscount(new BigDecimal("20.00"))
-                .finalTotal(new BigDecimal("180.00"))
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
+                .totalDiscount(Money.ofRon(new BigDecimal("20.00")))
+                .finalTotal(Money.ofRon(new BigDecimal("180.00")))
                 .appliedPromotionsSummary("Promo (-20.00 RON)")
                 .build();
         order.addItem(orderItem);
@@ -213,12 +223,15 @@ class BuilderMappingTest {
         OrderDto orderDto = mapper.toOrderDto(order, List.of(OrderAction.PAY, OrderAction.CANCEL));
         assertThat(orderDto.getOrderNumber()).isEqualTo("ORD-9");
         assertThat(orderDto.getOrderStatus()).isEqualTo(OrderStatus.NEW);
-        assertThat(orderDto.getFinalTotal()).isEqualByComparingTo("180.00");
+        assertThat(orderDto.getFinalTotal().getAmount()).isEqualByComparingTo("180.00");
+        assertThat(orderDto.getFinalTotal().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(orderDto.getItems()).hasSize(1);
         assertThat(orderDto.getAllowedActions()).containsExactly(OrderAction.PAY, OrderAction.CANCEL);
 
         OrderItemDto itemDto = orderDto.getItems().getFirst();
         assertThat(itemDto.getProductName()).isEqualTo("Clean Code");
+        assertThat(itemDto.getUnitPrice().getAmount()).isEqualByComparingTo("100.00");
+        assertThat(itemDto.getLineTotal().getAmount()).isEqualByComparingTo("200.00");
 
         AuditEvent auditEvent = AuditEvent.builder()
                 .id(4L)
@@ -247,17 +260,19 @@ class BuilderMappingTest {
         Product product = mapper.toProduct(productForm);
         assertThat(product.getSku()).isEqualTo("HOME-009");
         assertThat(product.getName()).isEqualTo("Desk Organizer");
-        assertThat(product.getPrice()).isEqualByComparingTo("49.90");
+        assertThat(product.getPrice()).isEqualTo(Money.ofRon(new BigDecimal("49.90")));
 
         ProductForm roundTripProduct = mapper.toProductForm(mapper.toProductDto(product));
         assertThat(roundTripProduct.getSku()).isEqualTo("HOME-009");
         assertThat(roundTripProduct.getCategory()).isEqualTo(ProductCategory.HOME);
+        assertThat(roundTripProduct.getPrice()).isEqualByComparingTo("49.90");
 
         PromotionForm promoForm = PromotionForm.builder()
                 .name("  2+1 Books  ")
                 .type(PromotionType.BUY_TWO_GET_ONE)
                 .targetCategory(ProductCategory.BOOKS)
-                .discountValue(new BigDecimal("10.00"))
+                .discountPercentage(new BigDecimal("10.00"))
+                .discountAmount(new BigDecimal("20.00"))
                 .minOrderAmount(null)
                 .priority(1)
                 .bundlePromotion(true)
@@ -266,12 +281,18 @@ class BuilderMappingTest {
 
         Promotion promo = mapper.toPromotion(promoForm);
         assertThat(promo.getName()).isEqualTo("2+1 Books");
-        assertThat(promo.getDiscountValue()).isNull();
+        assertThat(promo.getDiscountPercentage()).isNull();
+        assertThat(promo.getDiscountAmount()).isNull();
         assertThat(promo.getMinOrderAmount()).isNull();
 
         PromotionForm roundTripPromo = mapper.toPromotionForm(mapper.toPromotionDto(promo));
         assertThat(roundTripPromo.getName()).isEqualTo("2+1 Books");
         assertThat(roundTripPromo.getType()).isEqualTo(PromotionType.BUY_TWO_GET_ONE);
         assertThat(roundTripPromo.getPriority()).isEqualTo(1);
+
+        assertThat(mapper.toMoneyDto(null)).isNull();
+        assertThat(mapper.toMoney(null)).isNull();
+        assertThat(mapper.toMoney(MoneyDto.builder().amount(new BigDecimal("25.5")).currency(null).build()))
+                .isEqualTo(Money.ofRon(new BigDecimal("25.50")));
     }
 }

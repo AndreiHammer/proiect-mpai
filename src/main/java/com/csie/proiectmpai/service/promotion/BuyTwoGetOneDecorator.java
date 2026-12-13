@@ -4,9 +4,8 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.valueobject.Money;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.List;
 
@@ -16,12 +15,12 @@ public class BuyTwoGetOneDecorator extends PromotionDecorator {
     }
 
     @Override
-    protected BigDecimal computeDiscount(PricingContext context, PricingBreakdown current) {
+    protected Money computeDiscount(PricingContext context, PricingBreakdown current) {
         final List<PricingLineItem> items = context.getItems() == null
                 ? Collections.emptyList()
                 : context.getItems();
 
-        BigDecimal discount = BigDecimal.ZERO;
+        Money discount = Money.zero(current.getFinalTotal().getCurrencyCode());
 
         for (PricingLineItem item : items) {
             if (item == null
@@ -33,9 +32,9 @@ public class BuyTwoGetOneDecorator extends PromotionDecorator {
             }
 
             final int freeUnits = item.getQuantity() / 3;
-            discount = discount.add(item.getUnitPrice().multiply(BigDecimal.valueOf(freeUnits)));
+            discount = discount.add(item.getUnitPrice().multiply(freeUnits));
         }
 
-        return discount.setScale(2, RoundingMode.HALF_UP);
+        return discount;
     }
 }

@@ -1,23 +1,9 @@
 package com.csie.proiectmpai.model.entity;
 
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
-
-import java.math.BigDecimal;
+import com.csie.proiectmpai.model.valueobject.Money;
+import jakarta.persistence.*;
+import lombok.*;
 
 @Entity
 @Table(name = "products")
@@ -48,8 +34,12 @@ public class Product extends BaseEntity {
     @Column(name = "category", nullable = false, length = 50)
     private ProductCategory category;
 
-    @Column(name = "price", nullable = false, precision = 12, scale = 2)
-    private BigDecimal price;
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "price", nullable = false, precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "price_currency", nullable = false, length = 3))
+    })
+    private Money price;
 
     @Column(name = "stock_quantity", nullable = false)
     private Integer stockQuantity;

@@ -1,12 +1,12 @@
 package com.csie.proiectmpai.presentation.controller;
 
 import com.csie.proiectmpai.model.dto.ProductDto;
-import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.dto.PromotionDto;
-import com.csie.proiectmpai.model.dto.PromotionForm;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.form.ProductForm;
+import com.csie.proiectmpai.model.form.PromotionForm;
 import com.csie.proiectmpai.service.AuditService;
 import com.csie.proiectmpai.service.MpaiShopMapper;
 import com.csie.proiectmpai.service.ProductService;

@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,9 +22,9 @@ public class OrderDto {
     private String customerEmail;
     private String shippingAddress;
     private OrderStatus orderStatus;
-    private BigDecimal subtotal;
-    private BigDecimal totalDiscount;
-    private BigDecimal finalTotal;
+    private MoneyDto subtotal;
+    private MoneyDto totalDiscount;
+    private MoneyDto finalTotal;
     private String appliedPromotionsSummary;
     private LocalDateTime createdAt;
 

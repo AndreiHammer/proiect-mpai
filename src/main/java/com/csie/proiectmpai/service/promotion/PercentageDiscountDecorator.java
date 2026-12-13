@@ -4,9 +4,9 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.valueobject.Money;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,17 +18,17 @@ public class PercentageDiscountDecorator extends PromotionDecorator {
     }
 
     @Override
-    protected BigDecimal computeDiscount(PricingContext context, PricingBreakdown current) {
-        if (hasNoPositiveDiscountValue()) {
-            return BigDecimal.ZERO;
+    protected Money computeDiscount(PricingContext context, PricingBreakdown current) {
+        final BigDecimal percentage = promotion.getDiscountPercentage();
+        if (percentage == null || percentage.compareTo(BigDecimal.ZERO) <= 0) {
+            return Money.zero(current.getFinalTotal().getCurrencyCode());
         }
 
-        final BigDecimal baseAmount = resolveDiscountBaseAmount(context, current);
-        return baseAmount.multiply(promotion.getDiscountValue())
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        final Money baseAmount = resolveDiscountBaseAmount(context, current);
+        return baseAmount.percentage(percentage);
     }
 
-    private BigDecimal resolveDiscountBaseAmount(PricingContext context, PricingBreakdown current) {
+    private Money resolveDiscountBaseAmount(PricingContext context, PricingBreakdown current) {
         if (promotion.getTargetCategory() == null) {
             return current.getFinalTotal();
         }
@@ -40,6 +40,7 @@ public class PercentageDiscountDecorator extends PromotionDecorator {
                 .filter(this::matchesTargetCategory)
                 .map(PricingLineItem::getLineTotal)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(Money::add)
+                .orElseGet(() -> Money.zero(current.getFinalTotal().getCurrencyCode()));
     }
 }

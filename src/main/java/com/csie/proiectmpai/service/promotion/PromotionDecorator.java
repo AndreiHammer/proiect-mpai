@@ -1,14 +1,14 @@
 package com.csie.proiectmpai.service.promotion;
 
 import com.csie.proiectmpai.model.dto.AppliedDiscountDto;
+import com.csie.proiectmpai.model.dto.MoneyDto;
 import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.dto.PricingLineItem;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.valueobject.Money;
 import lombok.RequiredArgsConstructor;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,37 +25,34 @@ public abstract class PromotionDecorator implements CartPricing {
             return current;
         }
 
-        final BigDecimal rawDiscount = computeDiscount(context, current);
-        if (rawDiscount == null || rawDiscount.compareTo(BigDecimal.ZERO) <= 0) {
+        final Money rawDiscount = computeDiscount(context, current);
+        if (rawDiscount == null || rawDiscount.isZeroOrNegative()) {
             return current;
         }
 
         return applyDiscount(current, rawDiscount);
     }
 
-    protected abstract BigDecimal computeDiscount(PricingContext context, PricingBreakdown current);
+    protected abstract Money computeDiscount(PricingContext context, PricingBreakdown current);
 
     protected boolean matchesTargetCategory(PricingLineItem item) {
         return promotion.getTargetCategory() == null
                 || promotion.getTargetCategory().equals(item.getCategory());
     }
 
-    protected boolean hasNoPositiveDiscountValue() {
-        return promotion.getDiscountValue() == null
-                || promotion.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0;
-    }
-
     private boolean isEligible(PricingBreakdown current) {
-        if (current.getFinalTotal().compareTo(BigDecimal.ZERO) <= 0) {
+        if (current.getFinalTotal() == null || current.getFinalTotal().isZeroOrNegative()) {
             return false;
         }
-        return promotion.getMinOrderAmount() == null
-                || current.getFinalTotal().compareTo(promotion.getMinOrderAmount()) >= 0;
+        if (promotion.getMinOrderAmount() == null) {
+            return true;
+        }
+        return current.getFinalTotal().getCurrencyCode() == promotion.getMinOrderAmount().getCurrencyCode()
+                && current.getFinalTotal().isGreaterThanOrEqualTo(promotion.getMinOrderAmount());
     }
 
-    private PricingBreakdown applyDiscount(PricingBreakdown current, BigDecimal rawDiscount) {
-        final BigDecimal actualDiscount = rawDiscount.min(current.getFinalTotal())
-                .setScale(2, RoundingMode.HALF_UP);
+    private PricingBreakdown applyDiscount(PricingBreakdown current, Money rawDiscount) {
+        final Money actualDiscount = rawDiscount.min(current.getFinalTotal());
 
         final List<AppliedDiscountDto> currentAppliedDiscounts = new ArrayList<>(current.getAppliedDiscounts());
         currentAppliedDiscounts.add(buildAppliedDiscount(actualDiscount));
@@ -63,17 +60,20 @@ public abstract class PromotionDecorator implements CartPricing {
         return PricingBreakdown.builder()
                 .subtotal(current.getSubtotal())
                 .appliedDiscounts(currentAppliedDiscounts)
-                .totalDiscount(current.getTotalDiscount().add(actualDiscount).setScale(2, RoundingMode.HALF_UP))
-                .finalTotal(current.getFinalTotal().subtract(actualDiscount).setScale(2, RoundingMode.HALF_UP))
+                .totalDiscount(current.getTotalDiscount().add(actualDiscount))
+                .finalTotal(current.getFinalTotal().subtract(actualDiscount))
                 .build();
     }
 
-    private AppliedDiscountDto buildAppliedDiscount(BigDecimal actualDiscount) {
+    private AppliedDiscountDto buildAppliedDiscount(Money actualDiscount) {
         return AppliedDiscountDto.builder()
                 .promotionId(promotion.getId())
                 .promotionName(promotion.getName())
                 .promotionType(promotion.getType())
-                .discountAmount(actualDiscount)
+                .discountAmount(MoneyDto.builder()
+                        .amount(actualDiscount.getAmount())
+                        .currency(actualDiscount.getCurrencyCode())
+                        .build())
                 .description(promotion.getDescription())
                 .build();
     }

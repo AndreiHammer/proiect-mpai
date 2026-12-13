@@ -2,14 +2,8 @@ package com.csie.proiectmpai.model.entity;
 
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import com.csie.proiectmpai.model.valueobject.Money;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -50,11 +44,22 @@ public class Promotion extends BaseEntity {
     @Column(name = "target_category", length = 50)
     private ProductCategory targetCategory;
 
-    @Column(name = "discount_value", precision = 12, scale = 2)
-    private BigDecimal discountValue;
+    @Column(name = "discount_percentage", precision = 5, scale = 2)
+    private BigDecimal discountPercentage;
 
-    @Column(name = "min_order_amount", precision = 12, scale = 2)
-    private BigDecimal minOrderAmount;
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "discount_amount", precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "discount_currency", length = 3))
+    })
+    private Money discountAmount;
+
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "min_order_amount", precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "min_order_currency", length = 3))
+    })
+    private Money minOrderAmount;
 
     @Column(name = "priority", nullable = false)
     private Integer priority;

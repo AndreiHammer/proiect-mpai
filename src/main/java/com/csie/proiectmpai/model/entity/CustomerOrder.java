@@ -1,25 +1,10 @@
 package com.csie.proiectmpai.model.entity;
 
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
+import com.csie.proiectmpai.model.valueobject.Money;
+import jakarta.persistence.*;
+import lombok.*;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,14 +41,26 @@ public class CustomerOrder extends BaseEntity {
     @Column(name = "status", nullable = false, length = 30)
     private OrderStatus status = OrderStatus.NEW;
 
-    @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
-    private BigDecimal subtotal;
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "subtotal_currency", nullable = false, length = 3))
+    })
+    private Money subtotal;
 
-    @Column(name = "total_discount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal totalDiscount;
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "total_discount", nullable = false, precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "total_discount_currency", nullable = false, length = 3))
+    })
+    private Money totalDiscount;
 
-    @Column(name = "final_total", nullable = false, precision = 12, scale = 2)
-    private BigDecimal finalTotal;
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "amount", column = @Column(name = "final_total", nullable = false, precision = 12, scale = 2)),
+            @AttributeOverride(name = "currencyCode", column = @Column(name = "final_total_currency", nullable = false, length = 3))
+    })
+    private Money finalTotal;
 
     @Column(name = "applied_promotions_summary", length = 1000)
     private String appliedPromotionsSummary;

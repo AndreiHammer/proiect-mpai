@@ -1,9 +1,9 @@
 package com.csie.proiectmpai.service;
 
-import com.csie.proiectmpai.model.dto.CatalogFilterForm;
 import com.csie.proiectmpai.model.dto.ProductDto;
-import com.csie.proiectmpai.model.dto.ProductForm;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.form.CatalogFilterForm;
+import com.csie.proiectmpai.model.form.ProductForm;
 import com.csie.proiectmpai.model.specification.*;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.utils.Constants;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
+import static com.csie.proiectmpai.utils.ShopUtils.toRonOrNull;
 import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 
 @Service
@@ -81,7 +81,7 @@ public class ProductService {
         foundProduct.setName(trimOrNull(productForm.getName()));
         foundProduct.setDescription(trimOrNull(productForm.getDescription()));
         foundProduct.setCategory(productForm.getCategory());
-        foundProduct.setPrice(scaleMoney(productForm.getPrice()));
+        foundProduct.setPrice(toRonOrNull(productForm.getPrice()));
         foundProduct.setStockQuantity(productForm.getStockQuantity());
 
         final Product updatedProduct = productRepository.save(foundProduct);

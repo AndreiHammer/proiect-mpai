@@ -138,10 +138,15 @@ class CartControllerTest {
                         .content("{\"productId\":" + cleanCode.getId() + ",\"quantity\":3}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalQuantity").value(3))
-                .andExpect(jsonPath("$.subtotal").value(300.00))
-                .andExpect(jsonPath("$.totalDiscount").value(100.00))
-                .andExpect(jsonPath("$.finalTotal").value(200.00))
-                .andExpect(jsonPath("$.appliedDiscounts", hasSize(1)));
+                .andExpect(jsonPath("$.subtotal.amount").value("300.00"))
+                .andExpect(jsonPath("$.subtotal.currency").value("RON"))
+                .andExpect(jsonPath("$.totalDiscount.amount").value("100.00"))
+                .andExpect(jsonPath("$.totalDiscount.currency").value("RON"))
+                .andExpect(jsonPath("$.finalTotal.amount").value("200.00"))
+                .andExpect(jsonPath("$.finalTotal.currency").value("RON"))
+                .andExpect(jsonPath("$.appliedDiscounts", hasSize(1)))
+                .andExpect(jsonPath("$.appliedDiscounts[0].discountAmount.amount").value("100.00"))
+                .andExpect(jsonPath("$.appliedDiscounts[0].discountAmount.currency").value("RON"));
 
         mockMvc.perform(get("/api/mpai/shop/cart/count"))
                 .andExpect(status().isOk())
@@ -154,7 +159,8 @@ class CartControllerTest {
                         .content("{\"quantity\":1}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalQuantity").value(1))
-                .andExpect(jsonPath("$.finalTotal").value(100.00));
+                .andExpect(jsonPath("$.finalTotal.amount").value("100.00"))
+                .andExpect(jsonPath("$.finalTotal.currency").value("RON"));
 
         mockMvc.perform(get("/api/mpai/shop/cart"))
                 .andExpect(status().isOk())

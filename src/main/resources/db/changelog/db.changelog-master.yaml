@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-seed-catalog-and-promotions.yaml
   - include:
       file: db/changelog/changes/003-seed-demo-orders.yaml
+  - include:
+      file: db/changelog/changes/004-add-monetary-amount-columns.yaml

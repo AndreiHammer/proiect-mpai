@@ -6,6 +6,7 @@ import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.valueobject.Money;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -39,8 +40,8 @@ class PromotionAndCartRepositoryTest {
         Promotion p3 = Promotion.builder()
                 .name("P3")
                 .type(PromotionType.THRESHOLD)
-                .discountValue(new BigDecimal("50.00"))
-                .minOrderAmount(new BigDecimal("300.00"))
+                .discountAmount(Money.ofRon(new BigDecimal("50.00")))
+                .minOrderAmount(Money.ofRon(new BigDecimal("300.00")))
                 .priority(3)
                 .bundlePromotion(true)
                 .active(true)
@@ -48,7 +49,7 @@ class PromotionAndCartRepositoryTest {
         Promotion p1Inactive = Promotion.builder()
                 .name("P1 Inactive")
                 .type(PromotionType.PERCENTAGE)
-                .discountValue(new BigDecimal("10.00"))
+                .discountPercentage(new BigDecimal("10.00"))
                 .priority(1)
                 .bundlePromotion(true)
                 .active(false)
@@ -84,14 +85,14 @@ class PromotionAndCartRepositoryTest {
                 .sku("BOOK-001")
                 .name("Clean Code")
                 .category(ProductCategory.BOOKS)
-                .price(new BigDecimal("100.00"))
+                .price(Money.ofRon(new BigDecimal("100.00")))
                 .stockQuantity(15)
                 .build());
         Product mouse = productRepository.saveAndFlush(Product.builder()
                 .sku("ACC-002")
                 .name("Mouse")
                 .category(ProductCategory.ACCESSORIES)
-                .price(new BigDecimal("180.00"))
+                .price(Money.ofRon(new BigDecimal("180.00")))
                 .stockQuantity(5)
                 .build());
 

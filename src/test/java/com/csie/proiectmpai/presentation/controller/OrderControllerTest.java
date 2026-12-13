@@ -172,7 +172,8 @@ class OrderControllerTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderStatus", is("NEW")))
-                .andExpect(jsonPath("$.finalTotal", is(200.00)))
+                .andExpect(jsonPath("$.finalTotal.amount", is("200.00")))
+                .andExpect(jsonPath("$.finalTotal.currency", is("RON")))
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andReturn();
 

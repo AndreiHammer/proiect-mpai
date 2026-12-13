@@ -1,11 +1,11 @@
 package com.csie.proiectmpai.model.dto;
 
+import com.csie.proiectmpai.model.valueobject.Money;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,5 +16,5 @@ import java.util.List;
 public class PricingContext {
     @Builder.Default
     private List<PricingLineItem> items = new ArrayList<>();
-    private BigDecimal subtotal;
+    private Money subtotal;
 }

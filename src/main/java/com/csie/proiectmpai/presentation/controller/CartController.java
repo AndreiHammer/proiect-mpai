@@ -1,8 +1,8 @@
 package com.csie.proiectmpai.presentation.controller;
 
 import com.csie.proiectmpai.model.dto.CartSummaryDto;
-import com.csie.proiectmpai.model.dto.CheckoutForm;
 import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.CheckoutFacade;
 import com.csie.proiectmpai.service.PromotionService;

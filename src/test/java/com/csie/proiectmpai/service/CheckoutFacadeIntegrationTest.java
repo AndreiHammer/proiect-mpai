@@ -1,12 +1,13 @@
 package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
-import com.csie.proiectmpai.model.dto.CheckoutForm;
 import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -78,9 +79,12 @@ class CheckoutFacadeIntegrationTest {
         assertThat(created.getCustomerName()).isEqualTo("Andrei Popescu");
         assertThat(created.getOrderStatus()).isEqualTo(OrderStatus.NEW);
         assertThat(created.getAllowedActions()).containsExactly(OrderAction.PAY, OrderAction.CANCEL);
-        assertThat(created.getSubtotal()).isEqualByComparingTo("500.00");
-        assertThat(created.getTotalDiscount()).isEqualByComparingTo("180.00");
-        assertThat(created.getFinalTotal()).isEqualByComparingTo("320.00");
+        assertThat(created.getSubtotal().getAmount()).isEqualByComparingTo("500.00");
+        assertThat(created.getSubtotal().getCurrency()).isEqualTo(CurrencyCode.RON);
+        assertThat(created.getTotalDiscount().getAmount()).isEqualByComparingTo("180.00");
+        assertThat(created.getTotalDiscount().getCurrency()).isEqualTo(CurrencyCode.RON);
+        assertThat(created.getFinalTotal().getAmount()).isEqualByComparingTo("320.00");
+        assertThat(created.getFinalTotal().getCurrency()).isEqualTo(CurrencyCode.RON);
         assertThat(created.getAppliedPromotionsSummary()).contains("2+1 Gratis la Cărți");
         assertThat(created.getItems()).hasSize(2);
 

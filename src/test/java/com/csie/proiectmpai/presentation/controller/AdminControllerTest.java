@@ -78,12 +78,12 @@ class AdminControllerTest {
         mockMvc.perform(post("/admin/promotions")
                         .param("name", "Over 100 Percent")
                         .param("type", "PERCENTAGE")
-                        .param("discountValue", "150.00")
+                        .param("discountPercentage", "150.00")
                         .param("priority", "5"))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_PROMOTIONS))
                 .andExpect(model().attributeHasFieldErrors(
-                        Constants.MODEL_PROMOTION_FORM, "discountValueValidForType"));
+                        Constants.MODEL_PROMOTION_FORM, "discountPercentage", "discountPercentageValidForType"));
 
         Promotion existing = promotionRepository.findAllByOrderByPriorityAsc().getFirst();
         String originalName = existing.getName();
@@ -100,10 +100,18 @@ class AdminControllerTest {
                         .param("type", existing.getType().name())
                         .param("targetCategory",
                                 existing.getTargetCategory() != null ? existing.getTargetCategory().name() : "")
-                        .param("discountValue",
-                                existing.getDiscountValue() != null ? existing.getDiscountValue().toPlainString() : "")
+                        .param("discountPercentage",
+                                existing.getDiscountPercentage() != null
+                                        ? existing.getDiscountPercentage().toPlainString()
+                                        : "")
+                        .param("discountAmount",
+                                existing.getDiscountAmount() != null
+                                        ? existing.getDiscountAmount().getAmount().toPlainString()
+                                        : "")
                         .param("minOrderAmount",
-                                existing.getMinOrderAmount() != null ? existing.getMinOrderAmount().toPlainString() : "")
+                                existing.getMinOrderAmount() != null
+                                        ? existing.getMinOrderAmount().getAmount().toPlainString()
+                                        : "")
                         .param("priority", existing.getPriority().toString())
                         .param("bundlePromotion", Boolean.toString(existing.isBundlePromotion()))
                         .param("active", Boolean.toString(existing.isActive())))

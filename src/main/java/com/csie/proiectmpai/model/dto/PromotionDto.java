@@ -19,8 +19,9 @@ public class PromotionDto {
     private String description;
     private PromotionType type;
     private ProductCategory targetCategory;
-    private BigDecimal discountValue;
-    private BigDecimal minOrderAmount;
+    private BigDecimal discountPercentage;
+    private MoneyDto discountAmount;
+    private MoneyDto minOrderAmount;
     private Integer priority;
     private boolean bundlePromotion;
     private boolean active;

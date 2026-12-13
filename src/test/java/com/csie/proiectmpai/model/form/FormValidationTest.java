@@ -1,4 +1,4 @@
-package com.csie.proiectmpai.model.dto;
+package com.csie.proiectmpai.model.form;
 
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
@@ -69,7 +69,7 @@ class FormValidationTest {
                 .name("15% Off Books")
                 .type(PromotionType.PERCENTAGE)
                 .targetCategory(ProductCategory.BOOKS)
-                .discountValue(new BigDecimal("15.00"))
+                .discountPercentage(new BigDecimal("15.00"))
                 .priority(1)
                 .build();
 
@@ -83,7 +83,7 @@ class FormValidationTest {
         PromotionForm threshold = PromotionForm.builder()
                 .name("50 RON Off >= 300")
                 .type(PromotionType.THRESHOLD)
-                .discountValue(new BigDecimal("50.00"))
+                .discountAmount(new BigDecimal("50.00"))
                 .minOrderAmount(new BigDecimal("300.00"))
                 .priority(2)
                 .build();
@@ -98,18 +98,18 @@ class FormValidationTest {
         PromotionForm overHundredPercent = PromotionForm.builder()
                 .name("Bad Percent")
                 .type(PromotionType.PERCENTAGE)
-                .discountValue(new BigDecimal("120.00"))
+                .discountPercentage(new BigDecimal("120.00"))
                 .priority(1)
                 .build();
 
         assertThat(validator.validate(overHundredPercent))
                 .extracting(v -> v.getPropertyPath().toString())
-                .containsExactly("discountValueValidForType");
+                .containsExactlyInAnyOrder("discountPercentage", "discountPercentageValidForType");
 
         PromotionForm missingThresholdMin = PromotionForm.builder()
                 .name("Bad Threshold")
                 .type(PromotionType.THRESHOLD)
-                .discountValue(new BigDecimal("50.00"))
+                .discountAmount(new BigDecimal("50.00"))
                 .minOrderAmount(null)
                 .priority(-1)
                 .build();
@@ -117,5 +117,17 @@ class FormValidationTest {
         assertThat(validator.validate(missingThresholdMin))
                 .extracting(v -> v.getPropertyPath().toString())
                 .containsExactlyInAnyOrder("priority", "minOrderAmountValidForThreshold");
+
+        PromotionForm missingThresholdDiscount = PromotionForm.builder()
+                .name("Missing Threshold Discount")
+                .type(PromotionType.THRESHOLD)
+                .discountAmount(null)
+                .minOrderAmount(new BigDecimal("200.00"))
+                .priority(1)
+                .build();
+
+        assertThat(validator.validate(missingThresholdDiscount))
+                .extracting(v -> v.getPropertyPath().toString())
+                .containsExactly("discountAmountValidForType");
     }
 }

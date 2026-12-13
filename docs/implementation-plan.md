@@ -12,8 +12,8 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
   - **Phase 7** adds Spring Security and multi-user isolation (role-based access control + per-user carts & orders) with pure Spring MVC + Thymeleaf (no separate frontend needed).
 - **Lombok & Java Classes (no `record`):**
   - JPA entities (`model.entity`): all entities extend `BaseEntity` (`@MappedSuperclass` with Spring Data JPA Auditing via `audit.AuditAware`) and use `@Getter`, `@Setter`, `@Builder` *(with `@Builder.Default` on collections)*, `@NoArgsConstructor`, `@AllArgsConstructor`, `@EqualsAndHashCode(onlyExplicitlyIncluded = true, callSuper = false)` on `id`, and `@ToString` (excluding lazy relationships) — **never `@Data`** on entities.
-  - DTOs & forms (`model.dto`): Java classes with `@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor` — no `record`.
-  - Domain value objects (`model.valueobject`, introduced in Phase 6, e.g. `Money`): immutable/encapsulated Java classes (no `record`) with `@Embeddable`, Lombok getters/equals/hashCode, currency-safe arithmetic (`add`, `subtract`, `multiply`, `percentage`, `max`, `min`, `isZeroOrNegative`), and explicit `RoundingMode.HALF_UP` (scale 2).
+  - DTOs & forms (`model.dto`, `model.form`): Java classes with `@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor` — no `record`.
+  - Domain value objects (`model.valueobject`, e.g. `Money`): immutable/encapsulated Java classes (no `record`) with `@Embeddable`, Lombok getters, value-based `equals`/`hashCode`, `Comparable<Money>`, currency-safe arithmetic (`add`, `subtract`, `multiply`, `percentage`, `max`, `min`, `isZero`, `isPositive`, `isNegative`, `isZeroOrNegative`, `isGreaterThanOrEqualTo`), and explicit `RoundingMode.HALF_UP` (scale 2).
 - **Liquibase & Constraints:**
   - `001-create-schema.yaml` is kept purely declarative YAML (no raw `- sql:` blocks), with `BaseEntity` audit columns (`created_at`, `created_by`, `updated_at`, `updated_by`) defined on all 6 tables.
   - Domain value validation (e.g., non-negative price/stock) is enforced via Bean Validation (`@DecimalMin`, `@Min`, `@NotBlank`, etc.) on DTOs/forms.
@@ -47,43 +47,44 @@ com.csie.proiectmpai
 │   └── AuditAware.java            # [Done; Phase 7: resolve authenticated username from SecurityContextHolder, fallback "MPAI_DB_AUDITOR"]
 ├── config                         # [Phase 7] Security & application configuration
 │   └── SecurityConfig.java        # [Phase 7] SecurityFilterChain, form login/logout, BCryptPasswordEncoder, CSRF, role-based routes, H2 console exception on h2 profile
-├── api                            # Optional lightweight REST endpoints for rapid testing [Phase 6: nested MoneyDto JSON {"amount": "100.00", "currency": "RON"}; Phase 7: @AuthenticationPrincipal + role checks]
+├── api                            # Optional lightweight REST endpoints for rapid testing (nested MoneyDto JSON {"amount": "100.00", "currency": "RON"}; Phase 7: @AuthenticationPrincipal + role checks)
 │   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
 │   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE, POST checkout)
 │   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
 │   ├── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
 │   └── AdminRestController.java     # [Done] /api/mpai/shop/admin endpoints (products, promotions, audit)
 ├── model                          # Domain layer (Java classes + enums only, NO records)
-│   ├── valueobject                # [Phase 6] JPA @Embeddable domain value objects
-│   │   └── Money.java             # [Phase 6] @Embeddable (BigDecimal amount + CurrencyCode currency), currency mismatch checks, RoundingMode.HALF_UP scale 2, arithmetic & comparison helpers, zero(CurrencyCode) / ofRon(BigDecimal)
+│   ├── valueobject                # [Done] JPA @Embeddable domain value objects
+│   │   └── Money.java             # [Done] @Embeddable (BigDecimal amount + CurrencyCode currencyCode), Comparable<Money>, currency mismatch checks, RoundingMode.HALF_UP scale 2, arithmetic & comparison helpers, zero(CurrencyCode) / zeroRon() / ofRon(BigDecimal)
 │   ├── entity                     # JPA entities extending BaseEntity (NO @Data)
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
-│   │   ├── Product.java           # [Done; Phase 6: BigDecimal price -> @Embedded Money price]
-│   │   ├── Promotion.java         # [Done; Phase 6: split discountValue -> BigDecimal discountPercentage + @Embedded Money discountAmount; BigDecimal minOrderAmount -> @Embedded Money minOrderAmount]
+│   │   ├── Product.java           # [Done] @Embedded Money price
+│   │   ├── Promotion.java         # [Done] BigDecimal discountPercentage + @Embedded Money discountAmount + @Embedded Money minOrderAmount
 │   │   ├── CartItem.java          # [Done; Phase 7: add ManyToOne User user, unique (user_id, product_id)]
-│   │   ├── CustomerOrder.java     # [Done; Phase 6: subtotal, totalDiscount, finalTotal -> @Embedded Money; Phase 7: add ManyToOne User user]
-│   │   ├── OrderItem.java         # [Done; Phase 6: unitPrice, lineTotal -> @Embedded Money]
+│   │   ├── CustomerOrder.java     # [Done; Phase 7: add ManyToOne User user] @Embedded Money subtotal, totalDiscount, finalTotal
+│   │   ├── OrderItem.java         # [Done] @Embedded Money unitPrice, lineTotal
 │   │   ├── AuditEvent.java        # [Done]
 │   │   └── User.java              # [Phase 7] Extends BaseEntity (username, email, passwordHash, fullName, UserRole role, enabled)
-│   ├── dto                        # DTOs & form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
-│   │   ├── MoneyDto.java          # [Phase 6] @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount + CurrencyCode currency -> {"amount": "100.00", "currency": "RON"}
-│   │   ├── ProductDto.java, CatalogFilterForm.java, CatalogPageDto.java             # [Done; Phase 6: ProductDto.price -> MoneyDto]
-│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done; Phase 6: monetary fields -> MoneyDto / Money]
+│   ├── dto                        # DTOs (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
+│   │   ├── MoneyDto.java          # [Done] @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount + CurrencyCode currency -> {"amount": "100.00", "currency": "RON"}
+│   │   ├── ProductDto.java, CatalogPageDto.java                                     # [Done] ProductDto.price -> MoneyDto
+│   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done] monetary fields -> MoneyDto / Money
 │   │   │   AppliedDiscountDto.java, PricingLineItem.java, PricingContext.java,
 │   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
-│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, CheckoutForm.java, # [Done; Phase 6: OrderDto/OrderItemDto monetary fields -> MoneyDto]
-│   │   │   OrderEvent.java
-│   │   ├── ProductForm.java, PromotionForm.java                                     # [Done; Phase 6: PromotionForm split into discountPercentage + discountAmount]
+│   │   └── OrderDto.java, OrderItemDto.java, AuditEventDto.java, OrderEvent.java    # [Done] OrderDto/OrderItemDto monetary fields -> MoneyDto
+│   ├── form                       # Form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
+│   │   ├── CatalogFilterForm.java, CheckoutForm.java, ProductForm.java,             # [Done] PromotionForm split into discountPercentage + discountAmount
+│   │   │   PromotionForm.java
 │   │   └── RegistrationForm.java                                                    # [Phase 7] Bean Validation form for /register
 │   ├── enumtype                   # Domain enums
-│   │   ├── CurrencyCode.java      # [Phase 6] RON (default store currency, extensible to EUR, USD, etc.)
+│   │   ├── CurrencyCode.java      # [Done] RON (default store currency), EUR
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
 │   │   ├── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Done]
 │   │   └── UserRole.java          # [Phase 7] CUSTOMER, ADMIN
 │   └── specification              # [Mandatory] Spring Data JPA Specification<T> factory classes
-│       ├── ProductSpecification.java                                                # [Done; Phase 6: query embedded price.amount path]
-│       └── PromotionSpecification.java                                              # [Done; Phase 6: query embedded minOrderAmount.amount + minOrderAmount.currency]
+│       ├── ProductSpecification.java                                                # [Done] queries embedded price.amount path
+│       └── PromotionSpecification.java                                              # [Done] queries embedded minOrderAmount.amount + minOrderAmount.currencyCode
 ├── repository                     # Data access layer (Spring Data JPA)
 │   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product>
 │   ├── PromotionRepository.java   # [Done] Extends JpaRepository + JpaSpecificationExecutor<Promotion>
@@ -92,39 +93,39 @@ com.csie.proiectmpai
 │   ├── AuditEventRepository.java  # [Done]
 │   └── UserRepository.java        # [Phase 7] findByUsername, existsByUsername, existsByEmail
 ├── service                        # Business logic & design patterns
-│   ├── MpaiShopMapper.java        # [Done; Phase 6: Money <-> MoneyDto mapping & updated entity/DTO mappers]
-│   ├── ProductService.java        # [Done for Catalog] Catalog listing, lookup & specification filtering
-│   ├── promotion                  # [Done - Structural; Phase 6: Money-based pricing arithmetic] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators)
-│   │   └── factory                # [Done - Creational; Phase 6: discountPercentage vs discountAmount] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
-│   ├── PromotionService.java      # [Done; Phase 6: Money-based eligibility & admin CRUD for split discount fields] JPA Specification + Factory Method + Decorator pricing & SLF4J logging
-│   ├── CartService.java           # [Done; Phase 6: Money domain operations; Phase 7: user-scoped cart & ownership checks]
+│   ├── MpaiShopMapper.java        # [Done] Money <-> MoneyDto mapping & updated entity/DTO/form mappers
+│   ├── ProductService.java        # [Done] Catalog listing, lookup, Admin CRUD & specification filtering
+│   ├── promotion                  # [Done - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators using Money)
+│   │   └── factory                # [Done - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
+│   ├── PromotionService.java      # [Done] JPA Specification + Factory Method + Decorator Money pricing, split Admin CRUD & SLF4J logging
+│   ├── CartService.java           # [Done; Phase 7: user-scoped cart & ownership checks] Money domain operations
 │   ├── state                      # [Done - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
 │   ├── observer                   # [Done - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
-│   ├── CheckoutFacade.java        # [Done - Structural; Phase 6: Money domain operations; Phase 7: authenticated user checkout]
-│   ├── OrderService.java          # [Done; Phase 6: Money domain operations; Phase 7: user ownership checks & role-based OrderAction authorization]
+│   ├── CheckoutFacade.java        # [Done - Structural; Phase 7: authenticated user checkout] Money domain operations
+│   ├── OrderService.java          # [Done; Phase 7: user ownership checks & role-based OrderAction authorization]
 │   ├── AuditService.java          # [Done] Audit event queries
 │   ├── CustomUserDetailsService.java # [Phase 7] Implements UserDetailsService
 │   └── UserService.java           # [Phase 7] Registration + BCryptPasswordEncoder
 ├── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
 │   ├── controller
-│   │   ├── CatalogController.java # [Done; Phase 6: Money/MoneyDto display] GET /, GET /catalog (with active promotions & cart count)
-│   │   ├── CartController.java    # [Done; Phase 6: Money/MoneyDto display; Phase 7: @AuthenticationPrincipal] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
-│   │   ├── OrderController.java   # [Done; Phase 6: Money/MoneyDto display; Phase 7: @AuthenticationPrincipal & role-based guards] GET /orders, GET /orders/{id}, POST /orders/{id}/action
-│   │   ├── AdminController.java   # [Done; Phase 6: Money/MoneyDto display & PromotionForm split; Phase 7: ADMIN role guard] GET/POST /admin/products, /admin/promotions, GET /admin/audit
+│   │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
+│   │   ├── CartController.java    # [Done; Phase 7: @AuthenticationPrincipal] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
+│   │   ├── OrderController.java   # [Done; Phase 7: @AuthenticationPrincipal & role-based guards] GET /orders, GET /orders/{id}, POST /orders/{id}/action
+│   │   ├── AdminController.java   # [Done; Phase 7: ADMIN role guard] GET/POST /admin/products, /admin/promotions, GET /admin/audit
 │   │   └── AuthController.java    # [Phase 7] GET/POST /login, /register
 │   └── advice                     # [Done] GlobalModelAttributes, GlobalExceptionHandler
 └── utils                          # Shared constants & formatting helpers
-    ├── Constants.java             # [Done; Phase 6: embedded Money path constants & default currency]
-    └── ShopUtils.java             # [Done; Phase 6: Money formatting/scaling helpers]
+    ├── Constants.java             # [Done] embedded Money path constants & view/model constants
+    └── ShopUtils.java             # [Done] Money conversion/scaling/trimming helpers
 ```
 
 ### Web UI (`src/main/resources`)
 - `templates/fragments/layout.html` — **[Done; Phase 7: `sec:authorize` role-aware navbar]** shared head, navbar with Catalog / Cart count badge / Orders / Admin links (and Login/Register vs. authenticated username + Logout in Phase 7), `adminSubnav` fragment, flash alerts, footer.
-- `templates/catalog.html` — **[Done; Phase 6: `MoneyDto` amount + currency]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid, stock/category badges, inline "Add to Cart" forms.
+- `templates/catalog.html` — **[Done]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid (`MoneyDto` amount + currency), stock/category badges, inline "Add to Cart" forms.
 - `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet.
-- `templates/cart.html` — **[Done; Phase 6: `MoneyDto` amount + currency]** interactive cart table (update/remove/clear), live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
-- `templates/orders.html` & `templates/order-detail.html` — **[Done; Phase 6: `MoneyDto` amount + currency; Phase 7: role-filtered `allowedActions`]** order list + dynamic actions permitted by `State` (and role in Phase 7) + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
-- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done; Phase 6: `MoneyDto` display & split `discountPercentage` / `discountAmount` inputs in `admin/promotions.html`]** product management, configurable promotions, full Admin-only audit/low-stock event log, and friendly error page.
+- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), `MoneyDto` amount + currency display, live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`).
+- `templates/orders.html` & `templates/order-detail.html` — **[Done; Phase 7: role-filtered `allowedActions`]** order list (`MoneyDto` amount + currency) + dynamic actions permitted by `State` (and role in Phase 7) + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
+- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done]** product management (`MoneyDto` display), configurable promotions (split `discountPercentage` / `discountAmount` inputs & `MoneyDto` display), full Admin-only audit/low-stock event log, and friendly error page.
 - `templates/login.html` & `templates/register.html` — **[Phase 7]** Thymeleaf login and registration views with CSRF tokens and validation feedback.
 
 ---
@@ -136,8 +137,9 @@ Each promotion configured in DB / Admin contains:
 - `name`, `description`
 - `type` (`PromotionType`): `PERCENTAGE`, `BUY_TWO_GET_ONE`, `THRESHOLD`
 - `targetCategory` (`ProductCategory`, optional — `null` applies to the entire cart)
-- `discountValue` (`BigDecimal` — percentage e.g. `15.00`, or fixed amount e.g. `50.00` RON for `THRESHOLD`; unused for `BUY_TWO_GET_ONE`) *(Note: in **Phase 6**, `discountValue` is split into `discountPercentage` (`BigDecimal`) for `PERCENTAGE` promotions and `discountAmount` (`Money`) for `THRESHOLD` promotions)*
-- `minOrderAmount` (`BigDecimal`, optional — minimum cart threshold, e.g. `300.00` RON) *(Note: in **Phase 6**, converted to `@Embedded Money`)*
+- `discountPercentage` (`BigDecimal` — percentage e.g. `15.00` for `PERCENTAGE` promotions)
+- `discountAmount` (`@Embedded Money` — fixed amount e.g. `50.00 RON` for `THRESHOLD` promotions; unused for `BUY_TWO_GET_ONE`)
+- `minOrderAmount` (`@Embedded Money`, optional — minimum cart threshold, e.g. `300.00 RON`)
 - `priority` (`Integer` — evaluation and application order: `0`, `1`, `2`, `3`...)
 - `isBundlePromotion` (`boolean` — `true` if stackable with other promotions, `false` if exclusive)
 - `active` (`boolean` — instant enable/disable from Admin)
@@ -197,6 +199,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - `src/main/resources/db/changelog/changes/001-create-schema.yaml` — all 6 tables (`products`, `promotions`, `cart_items`, `customer_orders`, `order_items`, `audit_events`) aligned with `BaseEntity` audit columns (`created_at`, `created_by`, `updated_at`, `updated_by`).
   - `src/main/resources/db/changelog/changes/002-seed-catalog-and-promotions.yaml` — 10 products across 4 categories (`BOOKS`, `ELECTRONICS`, `HOME`, `ACCESSORIES`), 5 promotions (4 with `is_bundle_promotion = true`, 1 exclusive with `is_bundle_promotion = false`), and 1 initial `audit_events` row (`SYSTEM_INIT`).
   - `src/main/resources/db/changelog/changes/003-seed-demo-orders.yaml` — **[Phase 4]** declarative Liquibase seed for demo orders, order items, and audit events (no `DemoOrderSeeder` Java class).
+  - `src/main/resources/db/changelog/changes/004-add-monetary-amount-columns.yaml` — **[Phase 6]** declarative Liquibase migration adding currency columns across `products`, `promotions`, `customer_orders`, and `order_items`, and splitting `promotions.discount_value` into `discount_percentage` + `discount_amount`/`discount_currency`.
 - **Docker Compose (`docker/docker-compose.yml`)**: `postgres` and `h2` profiles:
   - Build local image: `.\gradlew.bat jibDockerBuild`
   - PostgreSQL only in Docker (for running app from IDE with `postgres` profile): `docker compose -f docker/docker-compose.yml --profile postgres up -d postgres`
@@ -233,14 +236,14 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - Services & presentation: Admin CRUD methods in `ProductService` & `PromotionService`, `ShopUtils` (`trimOrNull`, `scaleMoney`), `AdminController` (`/admin/products`, `/admin/promotions`, `/admin/audit`), `AdminRestController` (`/api/mpai/shop/admin/**`), `GlobalModelAttributes`, `GlobalExceptionHandler`.
   - Audit visibility split: `AuditService.getCustomerEventsForOrder(...)` keeps customer-facing order status history (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `ORDER_CANCELLED`) on `order-detail.html` while filtering out internal `LOW_STOCK_ALERT` events; `/admin/audit` (`admin/audit.html`) exposes the full filterable audit log (including `LOW_STOCK_ALERT` and `SYSTEM_INIT`).
   - UI & verification: `admin/products.html`, `admin/promotions.html`, `admin/audit.html`, `error.html`, `styles.css` polish, `FormValidationTest`, `ProductServiceTest` (Admin CRUD), `PromotionServiceAdminTest`, `BuilderMappingTest`, `AdminControllerTest`, `WebMvcFlowIntegrationTest`, full `.\gradlew.bat clean test`, and manual UI/API verification.
-- [ ] **Phase 6 — Monetary Amount Value Object (`Money` + `CurrencyCode` Across All Layers)**
-  - **Value Object & Enum (`model.valueobject`, `model.enumtype`):** Introduce `CurrencyCode` enum (`RON` as the active store currency, extensible for future multi-currency) and `@Embeddable` `Money` Java class (`BigDecimal amount` with scale 2 / `RoundingMode.HALF_UP`, `CurrencyCode currency`). Implement currency-safe arithmetic (`add`, `subtract`, `multiply(int)`, `percentage(BigDecimal)`, `min`, `max`, `isNegative`, `isGreaterThanOrEqualTo`), value-based equality (`compareTo` on `amount` + `currency`), and `IllegalArgumentException` / `CurrencyMismatchException` on mismatched currencies.
-  - **Database Schema (Liquibase `004-add-monetary-amount-columns.yaml`):** Purely declarative YAML migration adding `currency` columns (default `'RON'`, `NOT NULL` where amount is `NOT NULL`) to `products` (`price_currency`), `promotions` (`discount_currency`, `min_order_currency`), `customer_orders` (`subtotal_currency`, `total_discount_currency`, `final_total_currency` aligned with `@AttributeOverrides`), and `order_items` (`unit_price_currency`, `line_total_currency`); split `promotions.discount_value` into `discount_percentage` (populated for `PERCENTAGE` rows) and `discount_amount` + `discount_currency` (populated for `THRESHOLD` rows), then drop `discount_value`.
-  - **JPA Entities & Specifications (`model.entity`, `model.specification`):** Replace raw `BigDecimal` money fields with `@Embedded` `Money` (using `@AttributeOverrides`) on `Product` (`price`), `Promotion` (`discountAmount`, `minOrderAmount`, keeping `BigDecimal discountPercentage`), `CustomerOrder` (`subtotal`, `totalDiscount`, `finalTotal`), and `OrderItem` (`unitPrice`, `lineTotal`). Update `ProductSpecification.hasPriceBetween(...)` and `PromotionSpecification.eligibleForSubtotal(...)` to traverse the embedded `amount` (and `currency`) JPA Criteria paths.
-  - **DTOs, Forms & Mapper (`model.dto`, `service.MpaiShopMapper`):** Add `MoneyDto` (`@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount`, `CurrencyCode currency` -> serialized in JSON as `{"amount": "100.00", "currency": "RON"}`). Update `ProductDto`, `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown`, `OrderDto`, and `OrderItemDto` to use `MoneyDto` (or `Money` in internal pricing DTOs). Update `PromotionForm` to split `discountValue` into `discountPercentage` and `discountAmount` with cross-field Bean Validation; keep user-friendly numeric input fields on `ProductForm` / `CatalogFilterForm` defaulting to `CurrencyCode.RON`. Update `MpaiShopMapper` to map `Money <-> MoneyDto`.
-  - **Services & Design Patterns (`service`, `service.promotion`, `service.promotion.factory`):** Refactor `BaseCartPricing`, `PercentageDiscountDecorator`, `BuyTwoGetOneDecorator`, `ThresholdDiscountDecorator`, `PromotionService`, `CartService`, `CheckoutFacade`, and `OrderService` to perform all monetary arithmetic through `Money` methods (eliminating ad-hoc `BigDecimal` scaling/clamping in services).
-  - **API & Presentation (`api`, `presentation`, Thymeleaf templates):** Update REST controllers (`/api/mpai/shop/**`) to expose nested `MoneyDto` JSON objects (`{"amount": "100.00", "currency": "RON"}`) and accept split promotion fields in `AdminRestController`. Update Thymeleaf templates (`catalog.html`, `cart.html`, `orders.html`, `order-detail.html`, `admin/products.html`, `admin/promotions.html`) to render `MoneyDto` amount + currency consistently (removing hardcoded `RON` strings where `currency` is now provided by the model) and expose separate percentage vs. fixed-amount inputs on `admin/promotions.html`.
-  - **Tests:** Add `MoneyTest` (arithmetic, rounding, `compareTo`-based equality, currency mismatch rejection), update `SpecificationTest`, `BuilderMappingTest`, `PromotionDecoratorAndFactoryTest`, `FormValidationTest`, service/repository tests, and MVC/REST controller tests (verifying nested `{"amount": "...", "currency": "RON"}` JSON contract).
+- [x] **Phase 6 — Monetary Amount Value Object (`Money` + `CurrencyCode` Across All Layers)** *(Completed)*
+  - **Value Object & Enum (`model.valueobject`, `model.enumtype`):** `CurrencyCode` enum (`RON`, `EUR`) and `@Embeddable` `Money` Java class (`BigDecimal amount` with scale 2 / `RoundingMode.HALF_UP`, `CurrencyCode currencyCode`), `Comparable<Money>`, currency-safe arithmetic (`add`, `subtract`, `multiply(int)`, `percentage(BigDecimal)`, `min`, `max`, `isZero`, `isPositive`, `isNegative`, `isZeroOrNegative`, `isGreaterThanOrEqualTo`), value-based `equals`/`hashCode`, and `IllegalArgumentException` on mismatched currencies or null arguments.
+  - **Database Schema (Liquibase `004-add-monetary-amount-columns.yaml`):** Purely declarative YAML migration adding `currency` columns (`price_currency`, `discount_currency`, `min_order_currency`, `subtotal_currency`, `total_discount_currency`, `final_total_currency`, `unit_price_currency`, `line_total_currency`), splitting `promotions.discount_value` into `discount_percentage` and `discount_amount` + `discount_currency`, backfilling existing rows, and dropping `discount_value`.
+  - **JPA Entities & Specifications (`model.entity`, `model.specification`):** `@Embedded` `Money` (using `@AttributeOverrides`) on `Product` (`price`), `Promotion` (`discountAmount`, `minOrderAmount`, keeping `BigDecimal discountPercentage`), `CustomerOrder` (`subtotal`, `totalDiscount`, `finalTotal`), and `OrderItem` (`unitPrice`, `lineTotal`); updated `ProductSpecification.hasPriceBetween(...)` and `PromotionSpecification.eligibleForSubtotal(...)` to traverse embedded `amount` and `currencyCode` paths.
+  - **DTOs, Forms & Mapper (`model.dto`, `model.form`, `service.MpaiShopMapper`):** Added `MoneyDto` (`@JsonFormat(shape = JsonFormat.Shape.STRING)`), updated `ProductDto`, `PromotionDto`, `CartItemDto`, `CartSummaryDto`, `AppliedDiscountDto`, `PricingLineItem`, `PricingContext`, `PricingBreakdown`, `OrderDto`, and `OrderItemDto`, extracted all form classes (`CatalogFilterForm`, `CheckoutForm`, `ProductForm`, `PromotionForm`) into `model.form`, split `PromotionForm` into `discountPercentage` + `discountAmount` with cross-field Bean Validation, and updated `MpaiShopMapper` + `ShopUtils`.
+  - **Services & Design Patterns (`service`, `service.promotion`, `service.promotion.factory`):** Refactored `BaseCartPricing`, `PromotionDecorator`, `PercentageDiscountDecorator`, `BuyTwoGetOneDecorator`, `ThresholdDiscountDecorator`, `PromotionService`, `CartService`, `CheckoutFacade`, and `ProductService` to perform monetary arithmetic through `Money`.
+  - **API & Presentation (`api`, `presentation`, Thymeleaf templates):** REST endpoints expose nested `MoneyDto` JSON (`{"amount": "100.00", "currency": "RON"}`) and accept split promotion fields; updated `catalog.html`, `cart.html`, `orders.html`, `order-detail.html`, `admin/products.html`, and `admin/promotions.html` to render `MoneyDto` amount + currency and separate percentage vs. fixed-amount inputs.
+  - **Tests:** Added `MoneyTest` and updated `FormValidationTest`, `SpecificationTest`, `ProductRepositoryTest`, `PromotionAndCartRepositoryTest`, `BuilderMappingTest`, `PromotionDecoratorAndFactoryTest`, `CartServiceTest`, `CheckoutFacadeIntegrationTest`, `OrderAndAuditServiceTest`, `ProductServiceTest`, `PromotionServiceAdminTest`, `AdminControllerTest`, `CartControllerTest`, `OrderControllerTest`, and `WebMvcFlowIntegrationTest` (`.\gradlew.bat clean test` passing).
 - [ ] **Phase 7 — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
   - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
   - **Database Schema & Entities (Liquibase migration):** Split into `005-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `006-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).

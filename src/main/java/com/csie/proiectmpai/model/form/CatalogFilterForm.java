@@ -1,4 +1,4 @@
-package com.csie.proiectmpai.model.dto;
+package com.csie.proiectmpai.model.form;
 
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import lombok.AllArgsConstructor;

@@ -1,0 +1,99 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-add-monetary-amount-columns
+      author: proiect-mpai
+      changes:
+        - addColumn:
+            tableName: products
+            columns:
+              - column:
+                  name: price_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+
+        - addColumn:
+            tableName: customer_orders
+            columns:
+              - column:
+                  name: subtotal_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_discount_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: final_total_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+
+        - addColumn:
+            tableName: order_items
+            columns:
+              - column:
+                  name: unit_price_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: line_total_currency
+                  type: VARCHAR(3)
+                  defaultValue: "RON"
+                  constraints:
+                    nullable: false
+
+        - addColumn:
+            tableName: promotions
+            columns:
+              - column:
+                  name: discount_percentage
+                  type: DECIMAL(5,2)
+              - column:
+                  name: discount_amount
+                  type: DECIMAL(12,2)
+              - column:
+                  name: discount_currency
+                  type: VARCHAR(3)
+              - column:
+                  name: min_order_currency
+                  type: VARCHAR(3)
+
+        - update:
+            tableName: promotions
+            columns:
+              - column:
+                  name: discount_percentage
+                  valueComputed: discount_value
+            where: "type = 'PERCENTAGE' AND discount_value IS NOT NULL"
+
+        - update:
+            tableName: promotions
+            columns:
+              - column:
+                  name: discount_amount
+                  valueComputed: discount_value
+              - column:
+                  name: discount_currency
+                  value: "RON"
+            where: "type = 'THRESHOLD' AND discount_value IS NOT NULL"
+
+        - update:
+            tableName: promotions
+            columns:
+              - column:
+                  name: min_order_currency
+                  value: "RON"
+            where: "min_order_amount IS NOT NULL"
+
+        - dropColumn:
+            tableName: promotions
+            columnName: discount_value

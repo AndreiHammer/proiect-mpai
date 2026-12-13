@@ -106,7 +106,7 @@
                             <span class="badge badge-category" th:text="${product.productCategory}">BOOKS</span>
                         </td>
                         <td class="cart-line-total"
-                            th:text="${#numbers.formatDecimal(product.price, 1, 2) + ' RON'}">100.00 RON</td>
+                            th:text="${#numbers.formatDecimal(product.price.amount, 1, 2) + ' ' + product.price.currency}">100.00 RON</td>
                         <td>
                             <span class="badge"
                                   th:classappend="${product.stockQuantity <= 3} ? ' badge-low-stock' : ' badge-in-stock'"
