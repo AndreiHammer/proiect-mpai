@@ -88,7 +88,9 @@ class CartControllerTest {
                 .andExpect(content().string(containsString("320.00 RON")))
                 .andExpect(content().string(containsString("2+1 Gratis la Cărți")))
                 .andExpect(content().string(containsString("Reducere 15% Electronice")))
-                .andExpect(content().string(containsString("50 RON reducere la coș")));
+                .andExpect(content().string(containsString("50 RON reducere la coș")))
+                .andExpect(content().string(containsString("Pay later")))
+                .andExpect(content().string(containsString("Pay now")));
     }
 
     @Test

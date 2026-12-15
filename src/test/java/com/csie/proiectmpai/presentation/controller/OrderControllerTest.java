@@ -22,6 +22,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -204,5 +205,62 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/mpai/shop/orders/audit").param("eventType", "ORDER_CREATED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].eventType", is("ORDER_CREATED")));
+    }
+
+    @Test
+    void mvcCheckoutWithPayNowCreatesPaidOrderImmediately() throws Exception {
+        cartService.addToCart(book.getId(), 1);
+
+        MvcResult checkoutResult = mockMvc.perform(post("/cart/checkout")
+                        .param("customerName", "Elena Radu")
+                        .param("customerEmail", "elena@example.com")
+                        .param("shippingAddress", "Str. Aviatorilor nr. 20")
+                        .param("payNow", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/orders/*"))
+                .andExpect(flash().attribute(Constants.FLASH_SUCCESS, containsString("placed and paid successfully")))
+                .andReturn();
+
+        String redirectUrl = checkoutResult.getResponse().getRedirectedUrl();
+        assertThat(redirectUrl).isNotNull();
+        Long orderId = Long.valueOf(redirectUrl.substring(redirectUrl.lastIndexOf('/') + 1));
+
+        CustomerOrder paidOrder = customerOrderRepository.findById(orderId).orElseThrow();
+        assertThat(paidOrder.getStatus()).isEqualTo(OrderStatus.PAID);
+
+        mockMvc.perform(get(redirectUrl))
+                .andExpect(status().isOk())
+                .andExpect(view().name(Constants.VIEW_ORDER_DETAIL))
+                .andExpect(content().string(containsString("Ship Order")))
+                .andExpect(content().string(containsString("Cancel Order")))
+                .andExpect(content().string(not(containsString("Mark as Paid"))));
+    }
+
+    @Test
+    void restCheckoutWithPayNowReturnsPaidOrderAndTwoAuditEvents() throws Exception {
+        cartService.addToCart(book.getId(), 1);
+
+        MvcResult result = mockMvc.perform(post("/api/mpai/shop/cart/checkout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Rest Paid Customer",
+                                  "customerEmail": "rest.paid@example.com",
+                                  "shippingAddress": "Str. Academiei nr. 14",
+                                  "payNow": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.orderStatus", is("PAID")))
+                .andExpect(jsonPath("$.allowedActions", hasSize(2)))
+                .andExpect(jsonPath("$.allowedActions[0]", is("SHIP")))
+                .andExpect(jsonPath("$.allowedActions[1]", is("CANCEL")))
+                .andReturn();
+
+        Integer orderId = com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/mpai/shop/orders/" + orderId + "/audit"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
     }
 }

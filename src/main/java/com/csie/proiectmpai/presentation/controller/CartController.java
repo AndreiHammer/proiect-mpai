@@ -42,8 +42,10 @@ public class CartController {
 
         try {
             final OrderDto createdOrder = checkoutFacade.placeOrder(checkoutForm);
-            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS,
-                    "Order " + createdOrder.getOrderNumber() + " placed successfully!");
+            final String successMessage = checkoutForm.isPayNow()
+                    ? "Order " + createdOrder.getOrderNumber() + " placed and paid successfully!"
+                    : "Order " + createdOrder.getOrderNumber() + " placed successfully!";
+            redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS, successMessage);
             return new ModelAndView("redirect:/orders/" + createdOrder.getId());
         } catch (IllegalArgumentException | IllegalStateException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());

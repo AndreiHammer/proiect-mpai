@@ -26,4 +26,11 @@ public class CheckoutForm {
     @NotBlank(message = "Shipping address is required")
     @Size(max = 300, message = "Shipping address must be at most 300 characters")
     private String shippingAddress;
+
+    @Builder.Default
+    private Boolean payNow = Boolean.FALSE;
+
+    public boolean isPayNow() {
+        return Boolean.TRUE.equals(payNow);
+    }
 }

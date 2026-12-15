@@ -5,6 +5,7 @@ import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
 import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.model.valueobject.Money;
@@ -51,6 +52,10 @@ public class CheckoutFacade {
 
         cartItemRepository.deleteAll();
         publishOrderCreatedEvent(savedOrder, affectedProducts);
+
+        if (checkoutForm.isPayNow()) {
+            markOrderPaidAtCheckout(savedOrder);
+        }
 
         log.info("Order {} placed for '{}' with {} item(s), total={}",
                 savedOrder.getOrderNumber(),
@@ -163,6 +168,22 @@ public class CheckoutFacade {
                 .message(String.format("Order %s placed by %s (total: %s)",
                         savedOrder.getOrderNumber(), savedOrder.getCustomerName(), savedOrder.getFinalTotal()))
                 .affectedProducts(affectedProducts)
+                .build());
+    }
+
+    private void markOrderPaidAtCheckout(CustomerOrder savedOrder) {
+        final OrderStatus previousStatus = savedOrder.getStatus();
+        final OrderStatus newStatus = orderStateResolver.transition(previousStatus, OrderAction.PAY);
+        savedOrder.setStatus(newStatus);
+        customerOrderRepository.save(savedOrder);
+
+        orderEventPublisher.publish(OrderEvent.builder()
+                .eventType(AuditEventType.ORDER_STATUS_CHANGED)
+                .orderNumber(savedOrder.getOrderNumber())
+                .previousStatus(previousStatus)
+                .newStatus(newStatus)
+                .message(String.format("Order %s paid immediately at checkout (%s -> %s)",
+                        savedOrder.getOrderNumber(), previousStatus, newStatus))
                 .build());
     }
 

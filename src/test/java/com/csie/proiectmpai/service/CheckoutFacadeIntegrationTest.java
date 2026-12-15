@@ -143,4 +143,25 @@ class CheckoutFacadeIntegrationTest {
         assertThat(productRepository.findById(ssd.getId()).orElseThrow().getStockQuantity()).isEqualTo(2);
         assertThat(cartItemRepository.getTotalQuantity()).isEqualTo(4);
     }
+
+    @Test
+    void placeOrderWithPayNowTransitionsToPaidAndRecordsBothAuditEvents() {
+        cartService.addToCart(book.getId(), 2);
+
+        OrderDto created = checkoutFacade.placeOrder(CheckoutForm.builder()
+                .customerName("Elena Radu")
+                .customerEmail("elena@example.com")
+                .shippingAddress("Str. Aviatorilor nr. 20")
+                .payNow(true)
+                .build());
+
+        assertThat(created.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(created.getAllowedActions()).containsExactly(OrderAction.SHIP, OrderAction.CANCEL);
+        assertThat(cartItemRepository.findAll()).isEmpty();
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(13);
+
+        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber());
+        assertThat(events).extracting(AuditEventDto::getEventType)
+                .containsExactlyInAnyOrder(AuditEventType.ORDER_CREATED, AuditEventType.ORDER_STATUS_CHANGED);
+    }
 }

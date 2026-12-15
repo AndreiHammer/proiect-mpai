@@ -148,6 +148,30 @@
                               th:errors="*{shippingAddress}">Address error</span>
                     </div>
 
+                    <fieldset class="payment-options">
+                        <legend>Payment Option</legend>
+                        <label class="payment-option">
+                            <input type="radio"
+                                   name="payNow"
+                                   value="false"
+                                   th:checked="${!checkoutForm.isPayNow()}">
+                            <span class="payment-option-content">
+                                <strong>Pay later</strong>
+                                <small>Order starts as New; pay anytime from Order Details.</small>
+                            </span>
+                        </label>
+                        <label class="payment-option">
+                            <input type="radio"
+                                   name="payNow"
+                                   value="true"
+                                   th:checked="${checkoutForm.isPayNow()}">
+                            <span class="payment-option-content">
+                                <strong>Pay now</strong>
+                                <small>Marks the order as Paid immediately at checkout.</small>
+                            </span>
+                        </label>
+                    </fieldset>
+
                     <button type="submit" class="btn btn-primary btn-block">Place Order</button>
                 </form>
             </div>
