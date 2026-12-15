@@ -1,12 +1,16 @@
 package com.csie.proiectmpai.repository;
 
 import com.csie.proiectmpai.audit.AuditAware;
+import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.Promotion;
+import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
 import com.csie.proiectmpai.model.valueobject.Money;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Persistence;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -34,6 +38,12 @@ class PromotionAndCartRepositoryTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void promotionRepositoryReturnsSortedAndActivePromotionsWithAuditFields() {
@@ -111,5 +121,61 @@ class PromotionAndCartRepositoryTest {
         assertThat(cartItemRepository.getTotalQuantity()).isEqualTo(5);
         assertThat(first.getCreatedAt()).isNotNull();
         assertThat(first.getCreatedBy()).isEqualTo("MPAI_DB_AUDITOR");
+    }
+
+    @Test
+    void cartItemRepositoryFindWithProductByIdEagerlyLoadsProductAndDeleteReturningCountWorks() {
+        Product product = productRepository.saveAndFlush(Product.builder()
+                .sku("GRAPH-001")
+                .name("EntityGraph Keyboard")
+                .category(ProductCategory.ACCESSORIES)
+                .price(Money.ofRon(new BigDecimal("220.00")))
+                .stockQuantity(7)
+                .build());
+
+        CartItem saved = cartItemRepository.saveAndFlush(
+                CartItem.builder().product(product).quantity(2).build());
+        Long cartItemId = saved.getId();
+
+        entityManager.clear();
+
+        CartItem found = cartItemRepository.findWithProductById(cartItemId).orElseThrow();
+        assertThat(Persistence.getPersistenceUtil().isLoaded(found, "product")).isTrue();
+        assertThat(found.getProduct().getName()).isEqualTo("EntityGraph Keyboard");
+
+        int deletedFirst = cartItemRepository.deleteByIdReturningCount(cartItemId);
+        int deletedSecond = cartItemRepository.deleteByIdReturningCount(cartItemId);
+
+        assertThat(deletedFirst).isEqualTo(1);
+        assertThat(deletedSecond).isZero();
+    }
+
+    @Test
+    void auditEventRepositoryFiltersOutLowStockAlertsInSql() {
+        auditEventRepository.saveAllAndFlush(List.of(
+                AuditEvent.builder()
+                        .eventType(AuditEventType.ORDER_CREATED)
+                        .orderNumber("ORD-TEST-1")
+                        .message("Created")
+                        .build(),
+                AuditEvent.builder()
+                        .eventType(AuditEventType.LOW_STOCK_ALERT)
+                        .orderNumber("ORD-TEST-1")
+                        .message("Low stock")
+                        .build(),
+                AuditEvent.builder()
+                        .eventType(AuditEventType.ORDER_STATUS_CHANGED)
+                        .orderNumber("ORD-TEST-1")
+                        .message("Paid")
+                        .build()
+        ));
+
+        List<AuditEvent> customerEvents = auditEventRepository
+                .findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
+                        "ORD-TEST-1", AuditEventType.LOW_STOCK_ALERT);
+
+        assertThat(customerEvents)
+                .extracting(AuditEvent::getEventType)
+                .containsExactly(AuditEventType.ORDER_STATUS_CHANGED, AuditEventType.ORDER_CREATED);
     }
 }

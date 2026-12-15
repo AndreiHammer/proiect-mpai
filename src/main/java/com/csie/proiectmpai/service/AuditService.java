@@ -58,8 +58,10 @@ public class AuditService {
 
     @Transactional(readOnly = true)
     public List<AuditEventDto> getCustomerEventsForOrder(String orderNumber) {
-        return auditEventRepository.findByOrderNumberOrderByCreatedAtDescIdDesc(orderNumber).stream()
-                .filter(auditEvent -> auditEvent.getEventType() != AuditEventType.LOW_STOCK_ALERT)
+        return auditEventRepository
+                .findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
+                        orderNumber, AuditEventType.LOW_STOCK_ALERT)
+                .stream()
                 .map(mpaiShopMapper::toAuditEventDto)
                 .toList();
     }

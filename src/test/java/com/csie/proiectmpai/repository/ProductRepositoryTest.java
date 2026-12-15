@@ -4,16 +4,19 @@ import com.csie.proiectmpai.audit.AuditAware;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.valueobject.Money;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:productrepodb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
@@ -25,6 +28,9 @@ class ProductRepositoryTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void findAllByOrderByNameAscReturnsProductsSortedByName() {
@@ -95,5 +101,56 @@ class ProductRepositoryTest {
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getCreatedAt()).isNotNull();
         assertThat(saved.getCreatedBy()).isEqualTo("MPAI_DB_AUDITOR");
+    }
+
+    @Test
+    void updatingStaleProductThrowsOptimisticLockingFailureException() {
+        Product saved = productRepository.saveAndFlush(Product.builder()
+                .sku("LOCK-001")
+                .name("Concurrent Test Product")
+                .category(ProductCategory.ELECTRONICS)
+                .price(Money.ofRon(new BigDecimal("250.00")))
+                .stockQuantity(10)
+                .build());
+        assertThat(saved.getVersion()).isEqualTo(0L);
+
+        entityManager.detach(saved);
+
+        Product fresh = productRepository.findById(saved.getId()).orElseThrow();
+        fresh.setStockQuantity(8);
+        Product updated = productRepository.saveAndFlush(fresh);
+        assertThat(updated.getVersion()).isEqualTo(1L);
+
+        entityManager.clear();
+
+        saved.setStockQuantity(9);
+        assertThatThrownBy(() -> productRepository.saveAndFlush(saved))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void decrementStockIfAvailableUpdatesAtomicallyAndRejectsInsufficientStock() {
+        Product saved = productRepository.saveAndFlush(Product.builder()
+                .sku("ATOMIC-001")
+                .name("Atomic Stock Product")
+                .category(ProductCategory.ELECTRONICS)
+                .price(Money.ofRon(new BigDecimal("199.00")))
+                .stockQuantity(5)
+                .build());
+        assertThat(saved.getVersion()).isEqualTo(0L);
+
+        int firstUpdate = productRepository.decrementStockIfAvailable(saved.getId(), 3);
+        assertThat(firstUpdate).isEqualTo(1);
+
+        Product afterFirst = productRepository.findById(saved.getId()).orElseThrow();
+        assertThat(afterFirst.getStockQuantity()).isEqualTo(2);
+        assertThat(afterFirst.getVersion()).isEqualTo(1L);
+
+        int secondUpdate = productRepository.decrementStockIfAvailable(saved.getId(), 3);
+        assertThat(secondUpdate).isEqualTo(0);
+
+        Product afterSecond = productRepository.findById(saved.getId()).orElseThrow();
+        assertThat(afterSecond.getStockQuantity()).isEqualTo(2);
+        assertThat(afterSecond.getVersion()).isEqualTo(1L);
     }
 }

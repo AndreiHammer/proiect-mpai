@@ -4,6 +4,7 @@ import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.dto.OrderEvent;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.OrderItem;
+import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
@@ -17,7 +18,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -84,19 +90,36 @@ public class OrderService {
     }
 
     private void restoreStockOnCancelledOrder(CustomerOrder order) {
+        final Set<Long> productIds = order.getItems().stream()
+                .filter(item -> item.getProductId() != null && item.getQuantity() != null)
+                .map(OrderItem::getProductId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        if (productIds.isEmpty()) {
+            return;
+        }
+
+        final Map<Long, Product> productsById = productRepository.findAllById(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+
+        final Set<Product> productsToSave = new LinkedHashSet<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null || item.getQuantity() == null) {
                 continue;
             }
-            productRepository.findById(item.getProductId()).ifPresentOrElse(
-                    product -> {
-                        int currentStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
-                        product.setStockQuantity(currentStock + item.getQuantity());
-                        productRepository.save(product);
-                    },
-                    () -> log.warn("Skipping stock restore for cancelled order {}: productId={} no longer exists",
-                            order.getOrderNumber(), item.getProductId())
-            );
+            final Product product = productsById.get(item.getProductId());
+            if (product == null) {
+                log.warn("Skipping stock restore for cancelled order {}: productId={} no longer exists",
+                        order.getOrderNumber(), item.getProductId());
+                continue;
+            }
+            final int currentStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
+            product.setStockQuantity(currentStock + item.getQuantity());
+            productsToSave.add(product);
+        }
+
+        if (!productsToSave.isEmpty()) {
+            productRepository.saveAll(productsToSave);
         }
     }
 

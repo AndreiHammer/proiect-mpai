@@ -147,7 +147,7 @@ class CartServiceTest {
     @Test
     void updateQuantityUpdatesDeletesOnZeroOrThrowsOnInvalidStockOrMissingItem() {
         CartItem existing = CartItem.builder().id(10L).product(cleanCode).quantity(2).build();
-        when(cartItemRepository.findById(10L)).thenReturn(Optional.of(existing));
+        when(cartItemRepository.findWithProductById(10L)).thenReturn(Optional.of(existing));
 
         cartService.updateQuantity(10L, 4);
         assertThat(existing.getQuantity()).isEqualTo(4);
@@ -159,22 +159,22 @@ class CartServiceTest {
         assertThatThrownBy(() -> cartService.updateQuantity(10L, 6))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        when(cartItemRepository.findById(99L)).thenReturn(Optional.empty());
+        when(cartItemRepository.findWithProductById(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> cartService.updateQuantity(99L, 1))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void removeItemAndClearCartWorkAsExpected() {
-        when(cartItemRepository.existsById(10L)).thenReturn(true);
+        when(cartItemRepository.deleteByIdReturningCount(10L)).thenReturn(1);
         cartService.removeItem(10L);
-        verify(cartItemRepository).deleteById(10L);
+        verify(cartItemRepository).deleteByIdReturningCount(10L);
 
-        when(cartItemRepository.existsById(99L)).thenReturn(false);
+        when(cartItemRepository.deleteByIdReturningCount(99L)).thenReturn(0);
         assertThatThrownBy(() -> cartService.removeItem(99L))
                 .isInstanceOf(EntityNotFoundException.class);
 
         cartService.clearCart();
-        verify(cartItemRepository).deleteAll();
+        verify(cartItemRepository).deleteAllInBatch();
     }
 }

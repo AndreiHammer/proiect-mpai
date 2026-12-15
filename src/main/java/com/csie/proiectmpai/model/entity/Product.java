@@ -44,6 +44,10 @@ public class Product extends BaseEntity {
     @Column(name = "stock_quantity", nullable = false)
     private Integer stockQuantity;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     public boolean hasStock() {
         return stockQuantity != null && stockQuantity > 0;
     }

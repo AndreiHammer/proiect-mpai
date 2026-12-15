@@ -7,3 +7,7 @@ databaseChangeLog:
       file: db/changelog/changes/003-seed-demo-orders.yaml
   - include:
       file: db/changelog/changes/004-add-monetary-amount-columns.yaml
+  - include:
+      file: db/changelog/changes/005-add-indexes.yaml
+  - include:
+      file: db/changelog/changes/006-add-product-version.yaml

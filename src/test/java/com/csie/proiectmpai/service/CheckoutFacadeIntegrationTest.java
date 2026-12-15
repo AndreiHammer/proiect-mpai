@@ -15,8 +15,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,6 +51,12 @@ class CheckoutFacadeIntegrationTest {
     @Autowired
     private CustomerOrderRepository customerOrderRepository;
 
+    @Autowired
+    private OrderService orderService;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     private Product book;
     private Product headphones;
     private Product ssd;
@@ -58,7 +71,10 @@ class CheckoutFacadeIntegrationTest {
         book.setStockQuantity(15);
         headphones.setStockQuantity(8);
         ssd.setStockQuantity(4);
-        productRepository.saveAll(List.of(book, headphones, ssd));
+        List<Product> saved = productRepository.saveAll(List.of(book, headphones, ssd));
+        book = saved.get(0);
+        headphones = saved.get(1);
+        ssd = saved.get(2);
     }
 
     @Test
@@ -163,5 +179,78 @@ class CheckoutFacadeIntegrationTest {
         List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber());
         assertThat(events).extracting(AuditEventDto::getEventType)
                 .containsExactlyInAnyOrder(AuditEventType.ORDER_CREATED, AuditEventType.ORDER_STATUS_CHANGED);
+    }
+
+    @Test
+    void concurrentStockDecrementsBothSucceedWhenStockIsSufficient() throws Exception {
+        ssd.setStockQuantity(2);
+        ssd = productRepository.saveAndFlush(ssd);
+        long initialVersion = ssd.getVersion();
+
+        List<Integer> results = runConcurrentStockDecrements(ssd.getId(), 1, 2);
+
+        assertThat(results).containsExactly(1, 1);
+        Product reloaded = productRepository.findById(ssd.getId()).orElseThrow();
+        assertThat(reloaded.getStockQuantity()).isZero();
+        assertThat(reloaded.getVersion()).isEqualTo(initialVersion + 2);
+    }
+
+    @Test
+    void concurrentStockDecrementsPreventOversellingWhenStockIsLimited() throws Exception {
+        ssd.setStockQuantity(1);
+        ssd = productRepository.saveAndFlush(ssd);
+        long initialVersion = ssd.getVersion();
+
+        List<Integer> results = runConcurrentStockDecrements(ssd.getId(), 1, 2);
+
+        assertThat(results).containsExactlyInAnyOrder(1, 0);
+        Product reloaded = productRepository.findById(ssd.getId()).orElseThrow();
+        assertThat(reloaded.getStockQuantity()).isZero();
+        assertThat(reloaded.getVersion()).isEqualTo(initialVersion + 1);
+    }
+
+    @Test
+    void cancelOrderRestoresStockForAllItemsInBatch() {
+        cartService.addToCart(book.getId(), 3);
+        cartService.addToCart(headphones.getId(), 2);
+
+        OrderDto created = checkoutFacade.placeOrder(CheckoutForm.builder()
+                .customerName("Cancel Batch Test")
+                .customerEmail("cancel@example.com")
+                .shippingAddress("Str. Victoriei nr. 10")
+                .build());
+
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(12);
+        assertThat(productRepository.findById(headphones.getId()).orElseThrow().getStockQuantity()).isEqualTo(6);
+
+        OrderDto cancelled = orderService.applyAction(created.getId(), OrderAction.CANCEL);
+
+        assertThat(cancelled.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(15);
+        assertThat(productRepository.findById(headphones.getId()).orElseThrow().getStockQuantity()).isEqualTo(8);
+    }
+
+    private List<Integer> runConcurrentStockDecrements(Long productId, int quantity, int threadCount)
+            throws Exception {
+        CountDownLatch readyLatch = new CountDownLatch(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
+            Callable<Integer> task = () -> {
+                readyLatch.countDown();
+                assertThat(startLatch.await(5, TimeUnit.SECONDS)).isTrue();
+                Integer updated = transactionTemplate.execute(
+                        status -> productRepository.decrementStockIfAvailable(productId, quantity));
+                return updated == null ? 0 : updated;
+            };
+
+            List<Future<Integer>> futures = List.of(executor.submit(task), executor.submit(task));
+            assertThat(readyLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            startLatch.countDown();
+
+            return List.of(
+                    futures.get(0).get(10, TimeUnit.SECONDS),
+                    futures.get(1).get(10, TimeUnit.SECONDS));
+        }
     }
 }

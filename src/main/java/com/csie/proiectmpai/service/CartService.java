@@ -127,7 +127,7 @@ public class CartService {
 
     @Transactional
     public void updateQuantity(Long cartItemId, int quantity) {
-        final CartItem cartItem = cartItemRepository.findById(cartItemId)
+        final CartItem cartItem = cartItemRepository.findWithProductById(cartItemId)
                 .orElseThrow(() -> new EntityNotFoundException("Cart item not found with id: " + cartItemId));
 
         if (quantity <= 0) {
@@ -182,16 +182,16 @@ public class CartService {
 
     @Transactional
     public void removeItem(Long cartItemId) {
-        if (!cartItemRepository.existsById(cartItemId)) {
+        final int deleted = cartItemRepository.deleteByIdReturningCount(cartItemId);
+        if (deleted == 0) {
             throw new EntityNotFoundException("Cart item not found with id: " + cartItemId);
         }
-        cartItemRepository.deleteById(cartItemId);
         log.info("Removed cartItemId={} from cart", cartItemId);
     }
 
     @Transactional
     public void clearCart() {
-        cartItemRepository.deleteAll();
+        cartItemRepository.deleteAllInBatch();
         log.info("Cleared all items from cart");
     }
 }

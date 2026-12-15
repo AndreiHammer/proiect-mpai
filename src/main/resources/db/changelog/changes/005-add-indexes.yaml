@@ -1,0 +1,86 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-add-indexes
+      author: proiect-mpai
+      changes:
+        # Foreign keys on order_items (Postgres does not auto-index FKs)
+        - createIndex:
+            indexName: idx_order_items_order_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: order_id
+
+        - createIndex:
+            indexName: idx_order_items_product_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: product_id
+
+        # Orders sorted newest-first
+        - createIndex:
+            indexName: idx_customer_orders_created_at
+            tableName: customer_orders
+            columns:
+              - column:
+                  name: created_at
+                  descending: true
+
+        # Audit event listings & filters
+        - createIndex:
+            indexName: idx_audit_events_created_at_id
+            tableName: audit_events
+            columns:
+              - column:
+                  name: created_at
+                  descending: true
+              - column:
+                  name: id
+                  descending: true
+
+        - createIndex:
+            indexName: idx_audit_events_order_number_created_at_id
+            tableName: audit_events
+            columns:
+              - column:
+                  name: order_number
+              - column:
+                  name: created_at
+                  descending: true
+              - column:
+                  name: id
+                  descending: true
+
+        - createIndex:
+            indexName: idx_audit_events_event_type_created_at_id
+            tableName: audit_events
+            columns:
+              - column:
+                  name: event_type
+              - column:
+                  name: created_at
+                  descending: true
+              - column:
+                  name: id
+                  descending: true
+
+        # Active promotions ordered by priority
+        - createIndex:
+            indexName: idx_promotions_active_priority
+            tableName: promotions
+            columns:
+              - column:
+                  name: active
+              - column:
+                  name: priority
+
+        # Catalog filtering by category and price range
+        - createIndex:
+            indexName: idx_products_category_price
+            tableName: products
+            columns:
+              - column:
+                  name: category
+              - column:
+                  name: price

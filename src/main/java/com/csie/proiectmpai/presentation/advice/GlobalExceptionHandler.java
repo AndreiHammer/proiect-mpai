@@ -3,8 +3,10 @@ package com.csie.proiectmpai.presentation.advice;
 import com.csie.proiectmpai.service.state.InvalidOrderStateTransitionException;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
@@ -27,6 +29,18 @@ public class GlobalExceptionHandler {
     public ModelAndView handleBadRequest(RuntimeException ex) {
         log.warn("Invalid request: {}", ex.getMessage());
         return buildErrorView(HttpStatus.BAD_REQUEST, "Invalid Operation", ex.getMessage());
+    }
+
+    @ExceptionHandler({
+            ObjectOptimisticLockingFailureException.class,
+            OptimisticLockException.class
+    })
+    public ModelAndView handleOptimisticLock(RuntimeException ex) {
+        log.warn("Optimistic locking conflict: {}", ex.getMessage());
+        return buildErrorView(
+                HttpStatus.CONFLICT,
+                "Concurrent Modification",
+                "Stock or product data was updated concurrently. Please refresh and try again.");
     }
 
     @ExceptionHandler(Exception.class)

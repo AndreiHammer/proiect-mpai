@@ -31,6 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -136,15 +137,23 @@ class OrderAndAuditServiceTest {
         Product existingProduct = Product.builder().id(10L).stockQuantity(5).build();
         when(customerOrderRepository.findWithItemsById(2L)).thenReturn(Optional.of(order));
         when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(productRepository.findById(10L)).thenReturn(Optional.of(existingProduct));
-        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+        when(productRepository.findAllById(any())).thenReturn(List.of(existingProduct));
 
         OrderDto result = orderService.applyAction(2L, OrderAction.CANCEL);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getAllowedActions()).isEmpty();
         assertThat(existingProduct.getStockQuantity()).isEqualTo(7);
-        verify(productRepository).save(existingProduct);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<Long>> idsCaptor = ArgumentCaptor.forClass(Collection.class);
+        verify(productRepository).findAllById(idsCaptor.capture());
+        assertThat(idsCaptor.getValue()).containsExactlyInAnyOrder(10L, 99L);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Iterable<Product>> savedProductsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        verify(productRepository).saveAll(savedProductsCaptor.capture());
+        assertThat(savedProductsCaptor.getValue()).containsExactly(existingProduct);
 
         ArgumentCaptor<OrderEvent> eventCaptor = ArgumentCaptor.forClass(OrderEvent.class);
         verify(orderEventPublisher).publish(eventCaptor.capture());
@@ -190,6 +199,8 @@ class OrderAndAuditServiceTest {
         when(auditEventRepository.findByOrderNumberOrderByCreatedAtDescIdDesc("ORD-100")).thenReturn(List.of(e2, e1));
         when(auditEventRepository.findByEventTypeOrderByCreatedAtDescIdDesc(AuditEventType.LOW_STOCK_ALERT))
                 .thenReturn(List.of(e2));
+        when(auditEventRepository.findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc("ORD-100", AuditEventType.LOW_STOCK_ALERT))
+            .thenReturn(List.of(e1));
 
         List<AuditEventDto> all = auditService.getAllEvents();
         assertThat(all).hasSize(2);

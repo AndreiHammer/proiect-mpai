@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -47,10 +48,10 @@ public class CheckoutFacade {
 
         final List<CartItem> cartItems = loadAndValidateCartItems();
         final PricingBreakdown pricingBreakdown = calculatePricing(cartItems);
-        final CustomerOrder savedOrder = createAndSaveOrder(checkoutForm, cartItems, pricingBreakdown);
         final List<ProductDto> affectedProducts = decrementStockAndCollectAffectedProducts(cartItems);
+        final CustomerOrder savedOrder = createAndSaveOrder(checkoutForm, cartItems, pricingBreakdown);
 
-        cartItemRepository.deleteAll();
+        cartItemRepository.deleteAllInBatch();
         publishOrderCreatedEvent(savedOrder, affectedProducts);
 
         if (checkoutForm.isPayNow()) {
@@ -148,15 +149,28 @@ public class CheckoutFacade {
     }
 
     private List<ProductDto> decrementStockAndCollectAffectedProducts(List<CartItem> cartItems) {
-        final List<ProductDto> affectedProducts = new ArrayList<>();
-        for (CartItem cartItem : cartItems) {
+        final List<CartItem> sortedCartItems = cartItems.stream()
+                .sorted(Comparator.comparing(item -> item.getProduct().getId()))
+                .toList();
+
+        final List<Long> productIds = new ArrayList<>(sortedCartItems.size());
+        for (CartItem cartItem : sortedCartItems) {
             final Product product = cartItem.getProduct();
-            final int currentStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
-            product.setStockQuantity(currentStock - cartItem.getQuantity());
-            productRepository.save(product);
-            affectedProducts.add(mpaiShopMapper.toProductDto(product));
+            final int updatedRows = productRepository.decrementStockIfAvailable(
+                    product.getId(), cartItem.getQuantity());
+            if (updatedRows == 0) {
+                log.warn("Concurrent stock exhaustion for '{}' (productId={}): requested={}",
+                        product.getName(), product.getId(), cartItem.getQuantity());
+                throw new IllegalStateException(String.format(
+                        "Insufficient stock for '%s': requested %d",
+                        product.getName(), cartItem.getQuantity()));
+            }
+            productIds.add(product.getId());
         }
-        return affectedProducts;
+
+        return productRepository.findAllById(productIds).stream()
+                .map(mpaiShopMapper::toProductDto)
+                .toList();
     }
 
     private void publishOrderCreatedEvent(CustomerOrder savedOrder, List<ProductDto> affectedProducts) {
