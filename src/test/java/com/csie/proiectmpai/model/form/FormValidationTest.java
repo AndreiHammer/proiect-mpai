@@ -130,4 +130,33 @@ class FormValidationTest {
                 .extracting(v -> v.getPropertyPath().toString())
                 .containsExactly("discountAmountValidForType");
     }
+
+    @Test
+    void validRegistrationFormPassesValidation() {
+        RegistrationForm form = RegistrationForm.builder()
+                .username("new_customer.1")
+                .email("new.customer@example.com")
+                .fullName("New Customer")
+                .password("secret123")
+                .confirmPassword("secret123")
+                .build();
+
+        assertThat(validator.validate(form)).isEmpty();
+    }
+
+    @Test
+    void invalidRegistrationFormFailsFieldAndPasswordMatchValidation() {
+        RegistrationForm form = RegistrationForm.builder()
+                .username("bad user!")
+                .email("not-an-email")
+                .fullName(" ")
+                .password("123")
+                .confirmPassword("456")
+                .build();
+
+        assertThat(validator.validate(form))
+                .extracting(v -> v.getPropertyPath().toString())
+                .containsExactlyInAnyOrder(
+                        "username", "email", "fullName", "password", "passwordsMatching");
+    }
 }

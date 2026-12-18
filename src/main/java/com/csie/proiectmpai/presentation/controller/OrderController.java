@@ -3,12 +3,14 @@ package com.csie.proiectmpai.presentation.controller;
 import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.service.AuditService;
-import com.csie.proiectmpai.service.CartService;
+import com.csie.proiectmpai.service.CustomUserDetails;
 import com.csie.proiectmpai.service.OrderService;
+import com.csie.proiectmpai.service.UserService;
 import com.csie.proiectmpai.service.state.InvalidOrderStateTransitionException;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,25 +25,32 @@ public class OrderController {
 
     private final OrderService orderService;
     private final AuditService auditService;
-    private final CartService cartService;
+    private final UserService userService;
 
     @GetMapping("/orders")
-    public ModelAndView showOrders() {
+    public ModelAndView showOrders(@AuthenticationPrincipal CustomUserDetails currentUser,
+                                   @RequestParam(required = false) Long userId) {
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ORDERS);
-        modelAndView.addObject(Constants.MODEL_ORDERS, orderService.getAllOrders());
-        modelAndView.addObject(Constants.MODEL_CART_COUNT, cartService.getCartItemCount());
+        modelAndView.addObject(Constants.MODEL_ORDERS,
+                orderService.getAllOrders(currentUser.getUserId(), currentUser.getRole(), userId));
+        if (currentUser.isAdmin()) {
+            modelAndView.addObject(Constants.MODEL_CUSTOMERS, userService.getAllCustomers());
+            modelAndView.addObject(Constants.MODEL_SELECTED_USER_ID, userId);
+        }
         return modelAndView;
     }
 
     @GetMapping("/orders/{orderId}")
-    public ModelAndView showOrderDetail(@PathVariable Long orderId, RedirectAttributes redirectAttributes) {
+    public ModelAndView showOrderDetail(@AuthenticationPrincipal CustomUserDetails currentUser,
+                                        @PathVariable Long orderId,
+                                        RedirectAttributes redirectAttributes) {
         try {
-            final OrderDto order = orderService.getOrderById(orderId);
+            final OrderDto order = orderService.getOrderById(
+                    orderId, currentUser.getUserId(), currentUser.getRole());
             final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ORDER_DETAIL);
             modelAndView.addObject(Constants.MODEL_ORDER, order);
             modelAndView.addObject(Constants.MODEL_AUDIT_EVENTS,
                     auditService.getCustomerEventsForOrder(order.getOrderNumber()));
-            modelAndView.addObject(Constants.MODEL_CART_COUNT, cartService.getCartItemCount());
             return modelAndView;
         } catch (EntityNotFoundException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
@@ -50,11 +59,13 @@ public class OrderController {
     }
 
     @PostMapping("/orders/{orderId}/action")
-    public String applyAction(@PathVariable Long orderId,
+    public String applyAction(@AuthenticationPrincipal CustomUserDetails currentUser,
+                              @PathVariable Long orderId,
                               @RequestParam OrderAction action,
                               RedirectAttributes redirectAttributes) {
         try {
-            final OrderDto updated = orderService.applyAction(orderId, action);
+            final OrderDto updated = orderService.applyAction(
+                    orderId, action, currentUser.getUserId(), currentUser.getRole());
             redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS,
                     String.format("Order %s is now %s.",
                             updated.getOrderNumber(),

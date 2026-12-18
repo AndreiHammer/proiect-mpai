@@ -15,7 +15,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@ToString(callSuper = true, exclude = "items")
+@ToString(callSuper = true, exclude = {"user", "items"})
 @EqualsAndHashCode(onlyExplicitlyIncluded = true, callSuper = false)
 public class CustomerOrder extends BaseEntity {
 
@@ -64,6 +64,10 @@ public class CustomerOrder extends BaseEntity {
 
     @Column(name = "applied_promotions_summary", length = 1000)
     private String appliedPromotionsSummary;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
     @Builder.Default
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)

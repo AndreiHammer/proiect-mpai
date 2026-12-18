@@ -8,9 +8,11 @@ import com.csie.proiectmpai.model.enumtype.PromotionType;
 import com.csie.proiectmpai.model.form.ProductForm;
 import com.csie.proiectmpai.model.form.PromotionForm;
 import com.csie.proiectmpai.service.AuditService;
+import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.MpaiShopMapper;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;
+import com.csie.proiectmpai.service.UserService;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
@@ -34,6 +36,8 @@ public class AdminController {
     private final ProductService productService;
     private final PromotionService promotionService;
     private final AuditService auditService;
+    private final CartService cartService;
+    private final UserService userService;
     private final MpaiShopMapper mpaiShopMapper;
 
     @GetMapping
@@ -166,6 +170,15 @@ public class AdminController {
         modelAndView.addObject(Constants.MODEL_AUDIT_EVENTS, auditService.getEventsByType(eventType));
         modelAndView.addObject(Constants.MODEL_AUDIT_TYPES, AuditEventType.values());
         modelAndView.addObject(Constants.MODEL_SELECTED_EVENT_TYPE, eventType);
+        return modelAndView;
+    }
+
+    @GetMapping("/carts")
+    public ModelAndView showCustomerCarts(@RequestParam(required = false) Long userId) {
+        final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ADMIN_CARTS);
+        modelAndView.addObject(Constants.MODEL_USER_CARTS, cartService.getAllCustomerCarts(userId));
+        modelAndView.addObject(Constants.MODEL_CUSTOMERS, userService.getAllCustomers());
+        modelAndView.addObject(Constants.MODEL_SELECTED_USER_ID, userId);
         return modelAndView;
     }
 

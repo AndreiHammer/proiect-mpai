@@ -45,15 +45,15 @@ Build an enterprise Java 25 / Spring Boot 4.2.0 MVC + Thymeleaf application for 
 ```text
 com.csie.proiectmpai
 ├── audit                          # JPA Auditing configuration
-│   └── AuditAware.java            # [Done; Phase 8: resolve authenticated username from SecurityContextHolder, fallback "MPAI_DB_AUDITOR"]
-├── config                         # [Phase 8] Security & application configuration
-│   └── SecurityConfig.java        # [Phase 8] SecurityFilterChain, form login/logout, BCryptPasswordEncoder, CSRF, role-based routes, H2 console exception on h2 profile
-├── api                            # Optional lightweight REST endpoints for rapid testing (nested MoneyDto JSON {"amount": "100.00", "currency": "RON"}; Phase 8: @AuthenticationPrincipal + role checks)
-│   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints
-│   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (GET, count, POST/PUT JSON, DELETE, POST checkout)
-│   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints
-│   ├── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET, actions, audit)
-│   └── AdminRestController.java     # [Done] /api/mpai/shop/admin endpoints (products, promotions, audit)
+│   └── AuditAware.java            # [Done] Resolves authenticated username from SecurityContextHolder, fallback "MPAI_DB_AUDITOR"
+├── config                         # [Done] Security & application configuration
+│   └── SecurityConfig.java        # [Done] Dual SecurityFilterChains (@Order(1) H2 console on h2 profile; @Order(2) form login with role-aware redirect, logout, BCryptPasswordEncoder, CSRF on MVC forms, HTTP Basic + CSRF-ignored on /api/mpai/shop/**, CUSTOMER-only /cart/**, ADMIN-only /admin/**)
+├── api                            # REST endpoints for rapid testing (nested MoneyDto JSON {"amount": "100.00", "currency": "RON"}; @AuthenticationPrincipal + role checks)
+│   ├── ProductRestController.java   # [Done] /api/mpai/shop/products endpoints (public GET)
+│   ├── CartRestController.java      # [Done] /api/mpai/shop/cart endpoints (CUSTOMER-only; GET, count, POST/PUT JSON, DELETE, POST checkout)
+│   ├── PromotionRestController.java # [Done] /api/mpai/shop/promotions endpoints (public GET)
+│   ├── OrderRestController.java     # [Done] /api/mpai/shop/orders endpoints (GET with optional ?userId= admin filter, actions, audit)
+│   └── AdminRestController.java     # [Done] /api/mpai/shop/admin endpoints (ADMIN-only; products, promotions, audit, customer carts /carts)
 ├── model                          # Domain layer (Java classes + enums only, NO records)
 │   ├── valueobject                # [Done] JPA @Embeddable domain value objects
 │   │   └── Money.java             # [Done] @Embeddable (BigDecimal amount + CurrencyCode currencyCode), Comparable<Money>, currency mismatch checks, RoundingMode.HALF_UP scale 2, arithmetic & comparison helpers, zero(CurrencyCode) / zeroRon() / ofRon(BigDecimal)
@@ -61,73 +61,76 @@ com.csie.proiectmpai
 │   │   ├── BaseEntity.java        # [Done] @MappedSuperclass (createdAt, createdBy, updatedAt, updatedBy)
 │   │   ├── Product.java           # [Done] @Embedded Money price, @Version optimistic locking
 │   │   ├── Promotion.java         # [Done] BigDecimal discountPercentage + @Embedded Money discountAmount + @Embedded Money minOrderAmount
-│   │   ├── CartItem.java          # [Done; Phase 8: add ManyToOne User user, unique (user_id, product_id)]
-│   │   ├── CustomerOrder.java     # [Done; Phase 8: add ManyToOne User user] @Embedded Money subtotal, totalDiscount, finalTotal
+│   │   ├── CartItem.java          # [Done] ManyToOne User user + Product product, unique (user_id, product_id)
+│   │   ├── CustomerOrder.java     # [Done] ManyToOne User user, @Embedded Money subtotal, totalDiscount, finalTotal
 │   │   ├── OrderItem.java         # [Done] @Embedded Money unitPrice, lineTotal
 │   │   ├── AuditEvent.java        # [Done]
-│   │   └── User.java              # [Phase 8] Extends BaseEntity (username, email, passwordHash, fullName, UserRole role, enabled)
+│   │   └── User.java              # [Done] Extends BaseEntity (username, email, passwordHash, fullName, UserRole role, enabled)
 │   ├── dto                        # DTOs (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
 │   │   ├── MoneyDto.java          # [Done] @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount + CurrencyCode currency -> {"amount": "100.00", "currency": "RON"}
 │   │   ├── ProductDto.java, CatalogPageDto.java                                     # [Done] ProductDto.price -> MoneyDto
 │   │   ├── PromotionDto.java, CartItemDto.java, CartSummaryDto.java,                # [Done] monetary fields -> MoneyDto / Money
 │   │   │   AppliedDiscountDto.java, PricingLineItem.java, PricingContext.java,
 │   │   │   PricingBreakdown.java, AddToCartRequestDto.java, UpdateCartItemRequestDto.java
-│   │   └── OrderDto.java, OrderItemDto.java, AuditEventDto.java, OrderEvent.java    # [Done] OrderDto/OrderItemDto monetary fields -> MoneyDto
+│   │   ├── OrderDto.java, OrderItemDto.java, AuditEventDto.java, OrderEvent.java    # [Done] OrderDto/OrderItemDto monetary fields -> MoneyDto
+│   │   └── UserSummaryDto.java, UserCartDto.java                                    # [Done] Admin customer dropdown & per-customer cart summary DTOs
 │   ├── form                       # Form objects (@Data @Builder @NoArgsConstructor @AllArgsConstructor)
 │   │   ├── CatalogFilterForm.java, CheckoutForm.java, ProductForm.java,             # [Done] PromotionForm split into discountPercentage + discountAmount
 │   │   │   PromotionForm.java
-│   │   └── RegistrationForm.java                                                    # [Phase 8] Bean Validation form for /register
+│   │   └── RegistrationForm.java                                                    # [Done] Bean Validation form for /register (with passwordsMatching)
 │   ├── enumtype                   # Domain enums
 │   │   ├── CurrencyCode.java      # [Done] RON (default store currency), EUR
 │   │   ├── ProductCategory.java   # [Done] BOOKS, ELECTRONICS, HOME, ACCESSORIES
 │   │   ├── PromotionType.java     # [Done] PERCENTAGE, BUY_TWO_GET_ONE, THRESHOLD
-│   │   ├── OrderStatus.java, OrderAction.java, AuditEventType.java                  # [Done]
-│   │   └── UserRole.java          # [Phase 8] CUSTOMER, ADMIN
+│   │   ├── OrderStatus.java, AuditEventType.java                                    # [Done]
+│   │   ├── OrderAction.java       # [Done] Single source of truth for role-based permissions (Set<UserRole> allowedRoles + isAllowedFor)
+│   │   └── UserRole.java          # [Done] CUSTOMER, ADMIN
 │   └── specification              # [Mandatory] Spring Data JPA Specification<T> factory classes
 │       ├── ProductSpecification.java                                                # [Done] queries embedded price.amount path
 │       └── PromotionSpecification.java                                              # [Done] queries embedded minOrderAmount.amount + minOrderAmount.currencyCode
 ├── repository                     # Data access layer (Spring Data JPA)
 │   ├── ProductRepository.java     # [Done] Extends JpaRepository + JpaSpecificationExecutor<Product> + atomic decrementStockIfAvailable
 │   ├── PromotionRepository.java   # [Done] Extends JpaRepository + JpaSpecificationExecutor<Promotion>
-│   ├── CartItemRepository.java    # [Done; Phase 8: user-scoped queries findByUserIdAndProductId, findAllByUserIdOrderByIdAsc, getTotalQuantityByUserId, deleteAllByUserId] (@EntityGraph findWithProductById/findAllByOrderByIdAsc, deleteByIdReturningCount)
-│   ├── CustomerOrderRepository.java # [Done; Phase 8: findAllByUserIdOrderByCreatedAtDesc, findByIdAndUserId] (@EntityGraph items)
+│   ├── CartItemRepository.java    # [Done] User-scoped queries (findByUserIdAndProductId, findWithProductByIdAndUserId, findAllByUserIdOrderByIdAsc, getTotalQuantityByUserId, deleteByIdAndUserIdReturningCount, deleteAllByUserId) + admin @EntityGraph findAllByOrderByUserIdAscIdAsc
+│   ├── CustomerOrderRepository.java # [Done] findAllByUserIdOrderByCreatedAtDesc, findWithItemsByIdAndUserId, findByOrderNumberAndUserId (@EntityGraph items)
 │   ├── AuditEventRepository.java  # [Done] SQL-level eventType != LOW_STOCK_ALERT filtering
-│   └── UserRepository.java        # [Phase 8] findByUsername, existsByUsername, existsByEmail
+│   └── UserRepository.java        # [Done] findByUsername, existsByUsername, existsByEmail, findAllByRoleOrderByFullNameAsc
 ├── service                        # Business logic & design patterns
 │   ├── MpaiShopMapper.java        # [Done] Money <-> MoneyDto mapping & updated entity/DTO/form mappers
 │   ├── ProductService.java        # [Done] Catalog listing, lookup, Admin CRUD & specification filtering
 │   ├── promotion                  # [Done - Structural] Decorator (CartPricing, BaseCartPricing, PromotionDecorator, 3 concrete decorators using Money)
 │   │   └── factory                # [Done - Creational] Factory Method (PromotionDecoratorFactory + 3 concrete factories + PromotionFactoryProvider)
 │   ├── PromotionService.java      # [Done] JPA Specification + Factory Method + Decorator Money pricing, split Admin CRUD & SLF4J logging
-│   ├── CartService.java           # [Done; Phase 8: user-scoped cart & ownership checks] Money domain operations, @EntityGraph lookup, single-query delete, deleteAllInBatch
+│   ├── CartService.java           # [Done] User-scoped cart & ownership checks + admin getAllCustomerCarts(filterUserId)
 │   ├── state                      # [Done - Behavioral] State (OrderState + 5 concrete states + OrderStateResolver + InvalidOrderStateTransitionException)
 │   ├── observer                   # [Done - Behavioral] Observer (OrderObserver, OrderEventPublisher, AuditLogOrderObserver, LowStockAlertObserver)
-│   ├── CheckoutFacade.java        # [Done - Structural; Phase 8: authenticated user checkout] Money domain operations, atomic sorted stock decrement, deleteAllInBatch & optional immediate payNow transition (NEW -> PAID via State + Observer)
-│   ├── OrderService.java          # [Done; Phase 8: user ownership checks & role-based OrderAction authorization] Batched product stock restoration on CANCEL
+│   ├── CheckoutFacade.java        # [Done - Structural] Authenticated customer checkout, Money domain operations, atomic sorted stock decrement, user-scoped cart clearing, immediate payNow transition & customer-filtered allowedActions
+│   ├── OrderService.java          # [Done] User ownership checks, optional admin filterUserId, role-based OrderAction.isAllowedFor(UserRole) authorization & batched stock restoration on CANCEL
 │   ├── AuditService.java          # [Done] Audit event queries (SQL-level customer filtering)
-│   ├── CustomUserDetailsService.java # [Phase 8] Implements UserDetailsService
-│   └── UserService.java           # [Phase 8] Registration + BCryptPasswordEncoder
+│   ├── CustomUserDetails.java     # [Done] UserDetails holding userId, username, email, fullName, role & authorities
+│   ├── CustomUserDetailsService.java # [Done] Implements UserDetailsService
+│   └── UserService.java           # [Done] Customer registration + BCryptPasswordEncoder + getAllCustomers()
 ├── presentation                   # Presentation layer (Spring MVC + Thymeleaf)
 │   ├── controller
-│   │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions & cart count)
-│   │   ├── CartController.java    # [Done; Phase 8: @AuthenticationPrincipal] GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
-│   │   ├── OrderController.java   # [Done; Phase 8: @AuthenticationPrincipal & role-based guards] GET /orders, GET /orders/{id}, POST /orders/{id}/action
-│   │   ├── AdminController.java   # [Done; Phase 8: ADMIN role guard] GET/POST /admin/products, /admin/promotions, GET /admin/audit
-│   │   └── AuthController.java    # [Phase 8] GET/POST /login, /register
-│   └── advice                     # [Done] GlobalModelAttributes, GlobalExceptionHandler (including 409 Conflict on optimistic lock)
+│   │   ├── CatalogController.java # [Done] GET /, GET /catalog (with active promotions; cart count via GlobalModelAttributes)
+│   │   ├── CartController.java    # [Done] CUSTOMER-only @AuthenticationPrincipal GET /cart, POST /cart/add, /cart/update, /cart/remove, /cart/clear, /cart/checkout
+│   │   ├── OrderController.java   # [Done] @AuthenticationPrincipal & role-based guards GET /orders (with admin ?userId= filter), GET /orders/{id}, POST /orders/{id}/action
+│   │   ├── AdminController.java   # [Done] ADMIN-only GET/POST /admin/products, /admin/promotions, GET /admin/audit, GET /admin/carts
+│   │   └── AuthController.java    # [Done] GET/POST /login, /register (role-aware redirect for already-authenticated users)
+│   └── advice                     # [Done] GlobalModelAttributes (0 for anonymous/ADMIN), GlobalExceptionHandler (403 Forbidden on AccessDeniedException, 409 Conflict on optimistic lock)
 └── utils                          # Shared constants & formatting helpers
     ├── Constants.java             # [Done] embedded Money path constants & view/model constants
     └── ShopUtils.java             # [Done] Money conversion/scaling/trimming helpers
 ```
 
 ### Web UI (`src/main/resources`)
-- `templates/fragments/layout.html` — **[Done; Phase 8: `sec:authorize` role-aware navbar]** shared head, navbar with Catalog / Cart count badge / Orders / Admin links (`Admin` link wrapped in `sec:authorize="hasRole('ADMIN')"` so `CUSTOMER` and anonymous users never see it; Login/Register vs. authenticated username + Logout in Phase 8), `adminSubnav` fragment, flash alerts, footer.
-- `templates/catalog.html` — **[Done; Phase 8: hide exact stock counts from consumer stock pills]** composable filter form (`CatalogFilterForm`), active promotions banner, product grid (`MoneyDto` amount + currency), stock/category badges (Phase 8: consumer stock pills show only `In Stock`, `Low Stock`, or `Out of Stock` — exact quantities remain visible only in `/admin/products`), inline "Add to Cart" forms.
-- `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet.
-- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), `MoneyDto` amount + currency display, live stacked `Decorator` promotion breakdown, and `CheckoutForm` (`POST /cart/checkout`, with `Pay later` / `Pay now` option).
-- `templates/orders.html` & `templates/order-detail.html` — **[Done; Phase 8: role-filtered `allowedActions`]** order list (`MoneyDto` amount + currency) + dynamic actions permitted by `State` (and role in Phase 8) + customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
-- `templates/admin/products.html`, `admin/promotions.html`, `admin/audit.html` & `error.html` — **[Done]** product management (`MoneyDto` display), configurable promotions (split `discountPercentage` / `discountAmount` inputs & `MoneyDto` display), full Admin-only audit/low-stock event log, and friendly error page.
-- `templates/login.html` & `templates/register.html` — **[Phase 8]** Thymeleaf login and registration views with CSRF tokens and validation feedback.
+- `templates/fragments/layout.html` — **[Done]** shared head, role-aware navbar (`Catalog` for all; `Cart` + `Orders` for `CUSTOMER`; `Admin` for `ADMIN`; `Login`/`Register` vs. username + CSRF `Logout`), unified 5-tab `adminSubnav` (`Products` | `Promotions` | `Orders` | `Carts` | `Audit Log`), flash alerts, footer.
+- `templates/catalog.html` — **[Done]** composable filter form (`CatalogFilterForm`), active promotions banner (`View Cart & Discounts` hidden for `ADMIN`), product grid (`MoneyDto` amount + currency), consumer availability-only stock pills (`In Stock`, `Low Stock`, `Out of Stock` — exact quantities visible only to `ADMIN` in `/admin/products`), inline "Add to Cart" forms hidden for `ADMIN`.
+- `static/css/styles.css` — **[Done]** clean, responsive, 100% offline stylesheet (including auth cards, navbar user/logout controls, and admin customer carts layout).
+- `templates/cart.html` — **[Done]** interactive cart table (update/remove/clear), `MoneyDto` amount + currency display, live stacked `Decorator` promotion breakdown, and `CheckoutForm` pre-filled from `@AuthenticationPrincipal` (`POST /cart/checkout`, with `Pay later` / `Pay now` option).
+- `templates/orders.html` & `templates/order-detail.html` — **[Done]** order list (`MoneyDto` amount + currency) with `ADMIN` `adminSubnav` and customer filter dropdown (`?userId=`), dynamic role-filtered `allowedActions` (`PAY`/`CANCEL` for `CUSTOMER`; `PAY`/`SHIP`/`DELIVER`/`CANCEL` for `ADMIN`), and customer-facing order status history (`LOW_STOCK_ALERT` filtered out).
+- `templates/admin/products.html`, `admin/promotions.html`, `admin/carts.html`, `admin/audit.html` & `error.html` — **[Done]** product management (`MoneyDto` display & exact stock counts), configurable promotions (split `discountPercentage` / `discountAmount` inputs), per-customer cart inspector (`admin/carts.html` showing all customers including empty carts with customer filter and `View Orders` link), full Admin-only audit/low-stock event log, and friendly error page (supporting both `GlobalExceptionHandler` and Spring Security 403/404 attributes).
+- `templates/login.html` & `templates/register.html` — **[Done]** Thymeleaf login and customer registration views with CSRF tokens, `?error`/`?logout` banners, inline validation feedback, and demo account hints.
 
 ---
 
@@ -190,7 +193,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 
 ## 5. Infrastructure & Technical Setup (Current State)
 
-- **`build.gradle`**: Spring Boot `4.2.0`, Java `25`, Gradle `9.9.3`, Google Jib plugin `3.5.5` (`jibDockerBuild { targetImage="andreihammer/${project.name}" }`), `spring-boot-starter-validation`, `spring-boot-h2console`, Lombok, `com.fasterxml:classmate:1.8.0@jar`, H2 + PostgreSQL drivers.
+- **`build.gradle`**: Spring Boot `4.2.0`, Java `25`, Gradle `9.9.3`, Google Jib plugin `3.5.5` (`jibDockerBuild { targetImage="andreihammer/${project.name}" }`), `spring-boot-starter-validation`, `spring-boot-starter-security`, `thymeleaf-extras-springsecurity6`, `spring-boot-starter-security-test`, `spring-boot-h2console`, Lombok, `com.fasterxml:classmate:1.8.0@jar`, H2 + PostgreSQL drivers.
 - **Spring Profiles**:
   - `src/main/resources/application.yml` — default profile `h2`, `open-in-view: false`, `hibernate.ddl-auto: validate`, virtual threads enabled, Liquibase enabled.
   - `src/main/resources/application-h2.yml` — H2 in-memory with `MODE=PostgreSQL` and console at `/h2-console`.
@@ -203,6 +206,8 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - `src/main/resources/db/changelog/changes/004-add-monetary-amount-columns.yaml` — **[Phase 6]** declarative Liquibase migration adding currency columns across `products`, `promotions`, `customer_orders`, and `order_items`, and splitting `promotions.discount_value` into `discount_percentage` + `discount_amount`/`discount_currency`.
   - `src/main/resources/db/changelog/changes/005-add-indexes.yaml` — **[Phase 7]** declarative Liquibase migration adding secondary indexes on `order_items(order_id, product_id)`, `customer_orders(created_at DESC)`, `audit_events(created_at DESC, id DESC / order_number / event_type)`, `promotions(active, priority)`, and `products(category, price)`.
   - `src/main/resources/db/changelog/changes/006-add-product-version.yaml` — **[Phase 7]** declarative Liquibase migration adding `version` (`BIGINT`, default `0`, `NOT NULL`) to `products` for JPA `@Version` optimistic locking.
+  - `src/main/resources/db/changelog/changes/007-add-users-and-roles.yaml` — **[Phase 8]** declarative Liquibase migration creating `users` table (`UserRole` `CUSTOMER`/`ADMIN`), replacing `cart_items` single-product uniqueness with `user_id` FK + composite unique `(user_id, product_id)`, and adding `customer_orders.user_id` FK + `(user_id, created_at DESC)` index.
+  - `src/main/resources/db/changelog/changes/008-seed-users-and-backfill-orders.yaml` — **[Phase 8]** declarative Liquibase seed inserting 3 BCrypt-hashed demo accounts (`admin`, `andreiciocan`, `mateiciobanu`), backfilling demo & any legacy `WHERE user_id IS NULL` orders, and enforcing `NOT NULL` on `customer_orders.user_id`.
 - **Docker Compose (`docker/docker-compose.yml`)**: `postgres` and `h2` profiles:
   - Build local image: `.\gradlew.bat jibDockerBuild`
   - PostgreSQL only in Docker (for running app from IDE with `postgres` profile): `docker compose -f docker/docker-compose.yml --profile postgres up -d postgres`
@@ -254,13 +259,13 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
   - **Database Indexes (Liquibase `005-add-indexes.yaml`):** Added secondary indexes for `order_items(order_id)`, `order_items(product_id)`, `customer_orders(created_at DESC)`, `audit_events(created_at DESC, id DESC)`, `audit_events(order_number, created_at DESC, id DESC)`, `audit_events(event_type, created_at DESC, id DESC)`, `promotions(active, priority)`, and `products(category, price)`.
   - **Concurrency Safety (`@Version` + Atomic Stock `UPDATE`):** Added `products.version` via Liquibase `006-add-product-version.yaml`, `@Version` on `Product` (protecting admin edits and general updates), and `409 Conflict` handling for `ObjectOptimisticLockingFailureException` / `OptimisticLockException` in `GlobalExceptionHandler`. Switched `CheckoutFacade` stock decrements to a deadlock-safe (`productId`-sorted) atomic conditional `UPDATE` (`ProductRepository.decrementStockIfAvailable` with `flushAutomatically = true, clearAutomatically = true`) followed by `findAllById` so concurrent checkouts both succeed whenever stock is sufficient and cleanly throw `IllegalStateException("Insufficient stock...")` without `409` when stock runs out.
   - **Tests:** Added index/version assertions in `ProiectMpaiApplicationTests`, `@EntityGraph` / `deleteByIdReturningCount` / SQL audit filter tests in `PromotionAndCartRepositoryTest`, optimistic locking & atomic stock decrement tests in `ProductRepositoryTest`, and multithreaded concurrency + batch-cancel tests in `CheckoutFacadeIntegrationTest` (plus updated `OrderAndAuditServiceTest` and `CartServiceTest`).
-- [ ] **Phase 8 — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)**
-  - **Dependencies & Security Config:** Add `spring-boot-starter-security`, Thymeleaf Spring Security extras, and `spring-security-test` in `build.gradle`; add `SecurityConfig` (`SecurityFilterChain` with session-based form login, logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, H2 console exception on `h2` profile) and role-based route rules (public: `/`, `/catalog`, `/login`, `/register`, `/css/**`; `CUSTOMER`: `/cart/**`, `/orders/**`; `ADMIN`: `/admin/**` and admin order transitions).
-  - **Database Schema & Entities (Liquibase migration):** Split into `007-add-users-and-roles.yaml` (schema changes: create `users` table for `User` entity extending `BaseEntity` with `UserRole` enum `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`; add `user_id` FK to `cart_items` replacing the single-column unique constraint on `product_id` with a composite unique constraint on `(user_id, product_id)`; add `user_id` FK to `customer_orders`) and `008-seed-users-and-backfill-orders.yaml` (seed demo accounts `1 ADMIN` + `2 CUSTOMER` and backfill `user_id` on existing demo orders from `003-seed-demo-orders.yaml`). Update `AuditAware` to read the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
-  - **Repositories & Services:** Add `UserRepository`, `CustomUserDetailsService` (`UserDetailsService`), and `UserService` (registration + password encoding). Scope `CartItemRepository` (`findByUserIdAndProductId`, `findAllByUserIdOrderByIdAsc`, `getTotalQuantityByUserId`, `deleteAllByUserId`) and `CustomerOrderRepository` (`findAllByUserIdOrderByCreatedAtDesc`, `findByIdAndUserId`). Update `CartService`, `CheckoutFacade`, and `OrderService` to operate on the authenticated user and enforce ownership checks (customers can only access their own cart/orders; admins can manage all orders).
-  - **Role-Based Order Actions (`State` + Authorization):** Restrict `OrderAction` execution by role so `CUSTOMER` users can only perform `PAY` and `CANCEL` on their own orders, while only `ADMIN` users can perform `SHIP` and `DELIVER` (enforced in `OrderService` / `OrderController` with `AccessDeniedException` on unauthorized actions, and reflected in `allowedActions` on `order-detail.html` so customers never see `Ship Order` / `Mark as Delivered` buttons).
-  - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Add `AuthController` (`/login`, `/register`) with `RegistrationForm` (Bean Validation), `templates/login.html`, and `templates/register.html`. Update `fragments/layout.html` with `sec:authorize` for role-aware navigation: `Admin` navbar link wrapped in `sec:authorize="hasRole('ADMIN')"` (hidden for `CUSTOMER` and anonymous users), `Cart`/`Orders` shown for authenticated users, and `Login`/`Register` vs. username + `Logout`. Update `templates/catalog.html` so consumer-facing stock pills show only availability status (`In Stock`, `Low Stock`, `Out of Stock`) without exposing exact stock quantities (exact counts remain visible to `ADMIN` in `/admin/products`). Update `CartController`, `OrderController`, and optional REST controllers in `api/` to resolve the current user via `@AuthenticationPrincipal` and include CSRF tokens in POST forms.
-  - **Tests:** Add `SecurityConfigTest` / `AuthControllerTest` (role-based access control, 403 for `CUSTOMER` on `/admin/**` and on `SHIP`/`DELIVER` order actions, `Admin` navbar link absent for `CUSTOMER` and present for `ADMIN`, consumer catalog stock pills hiding exact quantities, login/registration flows with `@WithMockUser` and CSRF) and multi-user isolation tests in `CartServiceTest` & `OrderControllerTest` verifying separate carts and orders per customer.
+- [x] **Phase 8 — Multi-User & Role-Based Access Control (Spring Security + Per-User Carts & Orders)** *(Completed)*
+  - **Dependencies & Security Config:** Added `spring-boot-starter-security`, `thymeleaf-extras-springsecurity6`, and `spring-boot-starter-security-test` in `build.gradle`; added `SecurityConfig` with dual `SecurityFilterChain`s (`@Order(1)` `@Profile("h2")` for `/h2-console/**`, `@Order(2)` for main app: session-based form login with role-aware redirect — `ADMIN` to `/admin/products`, `CUSTOMER` to `/catalog` or saved request — logout, `BCryptPasswordEncoder`, CSRF on Thymeleaf forms, HTTP Basic + CSRF-ignored on `/api/mpai/shop/**`, public `/`, `/catalog`, `/login`, `/register`, `/css/**`, `/error`, `GET /api/mpai/shop/products/**`, `GET /api/mpai/shop/promotions/**`; `CUSTOMER`-only `/cart/**` & `/api/mpai/shop/cart/**`; `CUSTOMER`+`ADMIN` `/orders/**` & `/api/mpai/shop/orders/**`; `ADMIN`-only `/admin/**`, `/api/mpai/shop/admin/**`, and `/api/mpai/shop/orders/**/audit`).
+  - **Database Schema & Entities (Liquibase migration):** `007-add-users-and-roles.yaml` creates `users` (`User` extending `BaseEntity` with `UserRole` `CUSTOMER`/`ADMIN`, unique `username`/`email`, `passwordHash`, `fullName`, `enabled`), adds `user_id` FK and composite unique `(user_id, product_id)` on `cart_items`, and adds `user_id` FK + index on `customer_orders`. `008-seed-users-and-backfill-orders.yaml` seeds 1 `ADMIN` (`admin`) and 2 `CUSTOMER` (`andreiciocan`, `mateiciobanu`) accounts with BCrypt hashes, backfills demo and any existing `WHERE user_id IS NULL` orders, and sets `customer_orders.user_id` `NOT NULL`. `AuditAware` resolves the authenticated username from `SecurityContextHolder` (falling back to `"MPAI_DB_AUDITOR"`).
+  - **Repositories & Services:** Added `UserRepository`, `CustomUserDetails`, `CustomUserDetailsService`, and `UserService` (`registerCustomer` + `getAllCustomers`). Scoped `CartItemRepository` and `CustomerOrderRepository` by `user_id` (plus `@EntityGraph(attributePaths = {"user", "product"}) findAllByOrderByUserIdAscIdAsc` for N+1-free admin cart inspection). Updated `CartService`, `CheckoutFacade`, and `OrderService` for per-user isolation, `ADMIN` blocking from cart/checkout, admin `/orders?userId=` customer filtering, and admin `getAllCustomerCarts(filterUserId)` (showing all customers including empty carts).
+  - **Role-Based Order Actions (`OrderAction` Single Source of Truth):** Moved allowed roles onto `OrderAction` (`Set<UserRole> allowedRoles` + `isAllowedFor(UserRole)`: `PAY`/`CANCEL` for `CUSTOMER` & `ADMIN`, `SHIP`/`DELIVER` for `ADMIN` only). `OrderService`, `CheckoutFacade`, and `OrderController` enforce and filter `allowedActions` via `OrderAction.isAllowedFor(...)`, throwing Spring Security `AccessDeniedException` (`403 Forbidden` in `GlobalExceptionHandler`) on unauthorized transitions.
+  - **Presentation & UI (Pure Spring MVC + Thymeleaf):** Added `AuthController` (`/login`, `/register` with `RegistrationForm`), `login.html`, `register.html`, and `admin/carts.html` (`GET /admin/carts`, `GET /api/mpai/shop/admin/carts`). Updated `fragments/layout.html` with `sec:authorize` role-aware navbar (`Cart`/`Orders` for `CUSTOMER`, `Admin` for `ADMIN`) and a unified 5-tab `adminSubnav` (`Products | Promotions | Orders | Carts | Audit Log`) displayed across all admin pages as well as `/orders` and `/orders/{id}` for `ADMIN`. Updated `orders.html` with an `ADMIN`-only customer filter dropdown, `catalog.html` to hide exact stock counts (showing `In Stock` / `Low Stock` / `Out of Stock`) and hide cart/add-to-cart controls from `ADMIN`, and `error.html` to handle Spring Security 403/404 attributes.
+  - **Tests:** Added `UserServiceAndAuthTest`, `SecurityConfigTest`, and `AuthControllerTest` (RBAC, `403` for `CUSTOMER` on `/admin/**`, `/admin/carts`, and `SHIP`/`DELIVER`, `403` for `ADMIN` on `/cart/**` and `/api/mpai/shop/cart/**`, `ADMIN` redirect to `/admin/products` on login, unified 5-tab `adminSubnav`, consumer stock pills hiding exact quantities, login/registration/CSRF flows) and multi-user isolation + admin customer filter tests in `PromotionAndCartRepositoryTest`, `CartServiceTest`, `OrderAndAuditServiceTest`, `CheckoutFacadeIntegrationTest`, `CartControllerTest`, `OrderControllerTest`, and `AdminControllerTest`.
 
 ---
 
@@ -276,7 +281,7 @@ Final result: **Total discounts = -180.00 RON**, **Final total = 320.00 RON**.
 7. `OrderObserverTest` *(Phase 4)* — observer notifications (`AuditLogOrderObserver`, `LowStockAlertObserver` when stock drops ≤ 3).
 8. `MoneyTest` *(Phase 6)* — `Money` arithmetic, `RoundingMode.HALF_UP` scale 2, `compareTo`-based equality, and currency mismatch rejection, alongside updated `SpecificationTest`, `BuilderMappingTest`, `PromotionDecoratorAndFactoryTest`, and `FormValidationTest`.
 9. `ProductRepositoryTest` & `PromotionAndCartRepositoryTest` *(Phase 7)* — `@Version` optimistic locking (`ObjectOptimisticLockingFailureException`), atomic conditional `decrementStockIfAvailable`, `@EntityGraph` eager loading (`findWithProductById`), single-query `deleteByIdReturningCount`, and SQL-level `LOW_STOCK_ALERT` filtering.
-10. `SecurityConfigTest` & `AuthControllerTest` *(Phase 8)* — role-based access control (`403` for `CUSTOMER` on `/admin/**` and `SHIP`/`DELIVER` order actions), login/registration flows with `@WithMockUser` and CSRF.
+10. `UserServiceAndAuthTest`, `SecurityConfigTest`, & `AuthControllerTest` *(Phase 8)* — `UserService` registration & `CustomUserDetailsService` + `AuditAware` resolution, role-based access control (`403` for `CUSTOMER` on `/admin/**`, `/admin/carts`, and `SHIP`/`DELIVER`; `403` for `ADMIN` on `/cart/**`), `ADMIN` redirect to `/admin/products`, unified 5-tab `adminSubnav`, consumer stock pill hiding, and login/registration/CSRF flows.
 
 ### Integration & End-to-End Verification
 1. `ProiectMpaiApplicationTests` — Spring context startup on `h2`, Liquibase migrations (including Phase 7 `005-add-indexes.yaml` & `006-add-product-version.yaml`), and initial seed data.

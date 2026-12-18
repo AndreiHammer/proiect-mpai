@@ -14,18 +14,25 @@ import java.util.Optional;
 @Repository
 public interface CartItemRepository extends JpaRepository<CartItem, Long> {
 
-    Optional<CartItem> findByProductId(Long productId);
+    Optional<CartItem> findByUserIdAndProductId(Long userId, Long productId);
 
     @EntityGraph(attributePaths = "product")
-    Optional<CartItem> findWithProductById(Long id);
+    Optional<CartItem> findWithProductByIdAndUserId(Long id, Long userId);
 
     @EntityGraph(attributePaths = "product")
-    List<CartItem> findAllByOrderByIdAsc();
+    List<CartItem> findAllByUserIdOrderByIdAsc(Long userId);
 
-    @Query("SELECT COALESCE(SUM(c.quantity), 0) FROM CartItem c")
-    int getTotalQuantity();
+    @EntityGraph(attributePaths = {"user", "product"})
+    List<CartItem> findAllByOrderByUserIdAscIdAsc();
+
+    @Query("SELECT COALESCE(SUM(c.quantity), 0) FROM CartItem c WHERE c.user.id = :userId")
+    int getTotalQuantityByUserId(@Param("userId") Long userId);
 
     @Modifying
-    @Query("DELETE FROM CartItem c WHERE c.id = :id")
-    int deleteByIdReturningCount(@Param("id") Long id);
+    @Query("DELETE FROM CartItem c WHERE c.id = :id AND c.user.id = :userId")
+    int deleteByIdAndUserIdReturningCount(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Modifying
+    @Query("DELETE FROM CartItem c WHERE c.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:replace="~{fragments/layout :: head('Catalog')}"></head>
 <body>
 <header th:replace="~{fragments/layout :: navbar('catalog')}"></header>
@@ -17,7 +18,7 @@
     <section th:if="${!#lists.isEmpty(page.activePromotions)}" class="card promo-banner">
         <div class="promo-banner-header">
             <h2>Active Promotions</h2>
-            <a th:href="@{/cart}" class="promo-cart-link">View Cart &amp; Discounts</a>
+            <a sec:authorize="!hasRole('ADMIN')" th:href="@{/cart}" class="promo-cart-link">View Cart &amp; Discounts</a>
         </div>
         <div class="promo-list">
             <div th:each="promo : ${page.activePromotions}" class="promo-pill">
@@ -120,21 +121,21 @@
                 <span class="product-price"
                       th:text="${#numbers.formatDecimal(product.price.amount, 1, 2) + ' ' + product.price.currency}">0.00 RON</span>
 
-                <span th:if="${product.stockQuantity != null and product.stockQuantity > 0}"
-                      class="badge badge-in-stock"
-                      th:text="${'In stock (' + product.stockQuantity + ')'}">In stock</span>
-                <span th:unless="${product.stockQuantity != null and product.stockQuantity > 0}"
-                      class="badge badge-out-of-stock">Out of stock</span>
+                <span th:if="${product.stockQuantity != null and product.stockQuantity > 3}"
+                      class="badge badge-in-stock">In Stock</span>
+                <span th:if="${product.stockQuantity != null and product.stockQuantity > 0 and product.stockQuantity <= 3}"
+                      class="badge badge-low-stock">Low Stock</span>
+                <span th:if="${product.stockQuantity == null or product.stockQuantity <= 0}"
+                      class="badge badge-out-of-stock">Out of Stock</span>
             </div>
 
-            <form th:action="@{/cart/add}" method="post" class="add-to-cart-form">
+            <form sec:authorize="!hasRole('ADMIN')" th:action="@{/cart/add}" method="post" class="add-to-cart-form">
                 <input type="hidden" name="productId" th:value="${product.id}">
                 <input type="hidden" name="redirectTo" value="/catalog">
                 <input type="number"
                        name="quantity"
                        value="1"
                        min="1"
-                       th:max="${product.stockQuantity != null and product.stockQuantity > 0 ? product.stockQuantity : 1}"
                        th:disabled="${product.stockQuantity == null or product.stockQuantity <= 0}"
                        aria-label="Quantity"
                        class="qty-input">

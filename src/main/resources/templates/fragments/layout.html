@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:fragment="head(title)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +15,8 @@
             <a th:href="@{/catalog}"
                th:classappend="${activePage == 'catalog'} ? ' active' : ''"
                class="nav-link">Catalog</a>
-            <a th:href="@{/cart}"
+            <a sec:authorize="hasRole('CUSTOMER')"
+               th:href="@{/cart}"
                th:classappend="${activePage == 'cart'} ? ' active' : ''"
                class="nav-link">
                 Cart
@@ -22,12 +24,28 @@
                       class="nav-badge"
                       th:text="${cartCount}">0</span>
             </a>
-            <a th:href="@{/orders}"
+            <a sec:authorize="hasRole('CUSTOMER')"
+               th:href="@{/orders}"
                th:classappend="${activePage == 'orders'} ? ' active' : ''"
                class="nav-link">Orders</a>
-            <a th:href="@{/admin/products}"
+            <a sec:authorize="hasRole('ADMIN')"
+               th:href="@{/admin/products}"
                th:classappend="${activePage == 'admin'} ? ' active' : ''"
                class="nav-link">Admin</a>
+            <th:block sec:authorize="isAnonymous()">
+                <a th:href="@{/login}"
+                   th:classappend="${activePage == 'login'} ? ' active' : ''"
+                   class="nav-link">Login</a>
+                <a th:href="@{/register}"
+                   th:classappend="${activePage == 'register'} ? ' active' : ''"
+                   class="nav-link">Register</a>
+            </th:block>
+            <th:block sec:authorize="isAuthenticated()">
+                <span class="nav-user" sec:authentication="name">user</span>
+                <form th:action="@{/logout}" method="post" class="nav-logout-form">
+                    <button type="submit" class="nav-link nav-logout-btn">Logout</button>
+                </form>
+            </th:block>
         </nav>
     </div>
 </header>
@@ -39,6 +57,12 @@
     <a th:href="@{/admin/promotions}"
        th:classappend="${activeTab == 'promotions'} ? ' active' : ''"
        class="admin-tab">Promotions</a>
+    <a th:href="@{/orders}"
+       th:classappend="${activeTab == 'orders'} ? ' active' : ''"
+       class="admin-tab">Orders</a>
+    <a th:href="@{/admin/carts}"
+       th:classappend="${activeTab == 'carts'} ? ' active' : ''"
+       class="admin-tab">Carts</a>
     <a th:href="@{/admin/audit}"
        th:classappend="${activeTab == 'audit'} ? ' active' : ''"
        class="admin-tab">Audit Log</a>

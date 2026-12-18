@@ -11,3 +11,7 @@ databaseChangeLog:
       file: db/changelog/changes/005-add-indexes.yaml
   - include:
       file: db/changelog/changes/006-add-product-version.yaml
+  - include:
+      file: db/changelog/changes/007-add-users-and-roles.yaml
+  - include:
+      file: db/changelog/changes/008-seed-users-and-backfill-orders.yaml

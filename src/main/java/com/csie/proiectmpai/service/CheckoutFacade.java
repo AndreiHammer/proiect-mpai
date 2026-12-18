@@ -7,11 +7,13 @@ import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.repository.UserRepository;
 import com.csie.proiectmpai.service.observer.OrderEventPublisher;
 import com.csie.proiectmpai.service.state.OrderStateResolver;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ import static com.csie.proiectmpai.utils.ShopUtils.trimOrNull;
 public class CheckoutFacade {
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
+    private final UserRepository userRepository;
     private final PromotionService promotionService;
     private final CustomerOrderRepository customerOrderRepository;
     private final OrderStateResolver orderStateResolver;
@@ -43,15 +46,15 @@ public class CheckoutFacade {
     private final MpaiShopMapper mpaiShopMapper;
 
     @Transactional
-    public OrderDto placeOrder(CheckoutForm checkoutForm) {
+    public OrderDto placeOrder(Long userId, CheckoutForm checkoutForm) {
         validateCheckoutForm(checkoutForm);
 
-        final List<CartItem> cartItems = loadAndValidateCartItems();
+        final List<CartItem> cartItems = loadAndValidateCartItems(userId);
         final PricingBreakdown pricingBreakdown = calculatePricing(cartItems);
         final List<ProductDto> affectedProducts = decrementStockAndCollectAffectedProducts(cartItems);
-        final CustomerOrder savedOrder = createAndSaveOrder(checkoutForm, cartItems, pricingBreakdown);
+        final CustomerOrder savedOrder = createAndSaveOrder(userId, checkoutForm, cartItems, pricingBreakdown);
 
-        cartItemRepository.deleteAllInBatch();
+        cartItemRepository.deleteAllByUserId(userId);
         publishOrderCreatedEvent(savedOrder, affectedProducts);
 
         if (checkoutForm.isPayNow()) {
@@ -64,7 +67,10 @@ public class CheckoutFacade {
                 cartItems.size(),
                 savedOrder.getFinalTotal());
 
-        return mpaiShopMapper.toOrderDto(savedOrder, orderStateResolver.getAllowedActions(savedOrder.getStatus()));
+        final List<OrderAction> allowedActions = orderStateResolver.getAllowedActions(savedOrder.getStatus()).stream()
+                .filter(action -> action.isAllowedFor(UserRole.CUSTOMER))
+                .toList();
+        return mpaiShopMapper.toOrderDto(savedOrder, allowedActions);
     }
 
     private void validateCheckoutForm(CheckoutForm checkoutForm) {
@@ -73,8 +79,8 @@ public class CheckoutFacade {
         }
     }
 
-    private List<CartItem> loadAndValidateCartItems() {
-        final List<CartItem> cartItems = cartItemRepository.findAllByOrderByIdAsc();
+    private List<CartItem> loadAndValidateCartItems(Long userId) {
+        final List<CartItem> cartItems = cartItemRepository.findAllByUserIdOrderByIdAsc(userId);
         if (cartItems.isEmpty()) {
             throw new IllegalStateException("Cannot place an order with an empty cart");
         }
@@ -125,11 +131,13 @@ public class CheckoutFacade {
     }
 
     private CustomerOrder createAndSaveOrder(
+            Long userId,
             CheckoutForm checkoutForm,
             List<CartItem> cartItems,
             PricingBreakdown pricingBreakdown) {
 
         final CustomerOrder order = CustomerOrder.builder()
+                .user(userRepository.getReferenceById(userId))
                 .orderNumber(generateUniqueOrderNumber())
                 .customerName(trimOrNull(checkoutForm.getCustomerName()))
                 .customerEmail(trimOrNull(checkoutForm.getCustomerEmail()))

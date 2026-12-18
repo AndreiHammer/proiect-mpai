@@ -3,10 +3,12 @@ package com.csie.proiectmpai.api;
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.dto.UserCartDto;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.form.ProductForm;
 import com.csie.proiectmpai.model.form.PromotionForm;
 import com.csie.proiectmpai.service.AuditService;
+import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;
 import jakarta.validation.Valid;
@@ -34,6 +36,7 @@ public class AdminRestController {
     private final ProductService productService;
     private final PromotionService promotionService;
     private final AuditService auditService;
+    private final CartService cartService;
 
     @GetMapping("/products")
     public ResponseEntity<List<ProductDto>> getAllProducts() {
@@ -98,5 +101,11 @@ public class AdminRestController {
     public ResponseEntity<List<AuditEventDto>> getAuditEvents(
             @RequestParam(required = false) AuditEventType eventType) {
         return ResponseEntity.ok(auditService.getEventsByType(eventType));
+    }
+
+    @GetMapping("/carts")
+    public ResponseEntity<List<UserCartDto>> getCustomerCarts(
+            @RequestParam(required = false) Long userId) {
+        return ResponseEntity.ok(cartService.getAllCustomerCarts(userId));
     }
 }

@@ -15,10 +15,19 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrder, Lo
     List<CustomerOrder> findAllByOrderByCreatedAtDesc();
 
     @EntityGraph(attributePaths = "items")
+    List<CustomerOrder> findAllByUserIdOrderByCreatedAtDesc(Long userId);
+
+    @EntityGraph(attributePaths = "items")
     Optional<CustomerOrder> findWithItemsById(Long id);
 
     @EntityGraph(attributePaths = "items")
+    Optional<CustomerOrder> findWithItemsByIdAndUserId(Long id, Long userId);
+
+    @EntityGraph(attributePaths = "items")
     Optional<CustomerOrder> findByOrderNumber(String orderNumber);
+
+    @EntityGraph(attributePaths = "items")
+    Optional<CustomerOrder> findByOrderNumberAndUserId(String orderNumber, Long userId);
 
     boolean existsByOrderNumber(String orderNumber);
 }

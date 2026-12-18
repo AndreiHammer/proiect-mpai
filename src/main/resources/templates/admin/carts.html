@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Customer Carts')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('admin')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: adminSubnav('carts')}"></div>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <section class="page-header">
+        <div>
+            <h1>Customer Carts</h1>
+            <p class="subtitle">Inspect active shopping carts and applied promotion previews for each customer.</p>
+        </div>
+    </section>
+
+    <section class="card filter-card">
+        <form th:action="@{/admin/carts}" method="get" class="audit-filter-form">
+            <div class="form-field">
+                <label for="userId">Filter by Customer</label>
+                <select id="userId" name="userId">
+                    <option value="">All Customers</option>
+                    <option th:each="customer : ${customers}"
+                            th:value="${customer.id}"
+                            th:text="${customer.fullName + ' (' + customer.username + ')'}"
+                            th:selected="${selectedUserId != null and selectedUserId == customer.id}">Customer</option>
+                </select>
+            </div>
+            <div class="button-group">
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a th:href="@{/admin/carts}" class="btn btn-secondary">Reset</a>
+            </div>
+        </form>
+    </section>
+
+    <section th:if="${#lists.isEmpty(userCarts)}" class="card empty-state">
+        <h2>No customers found</h2>
+        <p>No customer accounts match the selected filter.</p>
+        <a th:href="@{/admin/carts}" class="btn btn-secondary">Show All Customers</a>
+    </section>
+
+    <section th:unless="${#lists.isEmpty(userCarts)}" class="admin-carts-list">
+        <article th:each="userCart : ${userCarts}" class="card admin-cart-card">
+            <div class="admin-cart-header">
+                <div>
+                    <h2 th:text="${userCart.fullName}">Customer Name</h2>
+                    <div class="cart-product-meta">
+                        <span class="sku" th:text="${'@' + userCart.username}">@username</span>
+                        <span class="sku" th:text="${userCart.email}">email@example.com</span>
+                    </div>
+                </div>
+                <div class="inline-actions">
+                    <span th:if="${userCart.cart.totalQuantity > 0}"
+                          class="badge badge-in-stock"
+                          th:text="${userCart.cart.totalQuantity + ' item(s)'}">0 item(s)</span>
+                    <span th:if="${userCart.cart.totalQuantity == 0}"
+                          class="badge badge-inactive">Empty cart</span>
+                    <a th:href="@{/orders(userId=${userCart.userId})}" class="btn btn-secondary btn-sm">View Orders</a>
+                </div>
+            </div>
+
+            <p th:if="${#lists.isEmpty(userCart.cart.items)}" class="no-discounts">
+                This customer's cart is currently empty.
+            </p>
+
+            <div th:unless="${#lists.isEmpty(userCart.cart.items)}">
+                <div class="table-wrapper">
+                    <table class="cart-table">
+                        <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Unit Price</th>
+                            <th>Quantity</th>
+                            <th>Line Total</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="item : ${userCart.cart.items}">
+                            <td>
+                                <div class="cart-product-name" th:text="${item.productName}">Product Name</div>
+                                <div class="cart-product-meta">
+                                    <span class="badge badge-category" th:text="${item.productCategory}">CATEGORY</span>
+                                    <span class="sku" th:text="${item.productSku}">SKU-001</span>
+                                </div>
+                            </td>
+                            <td th:text="${#numbers.formatDecimal(item.unitPrice.amount, 1, 2) + ' ' + item.unitPrice.currency}">0.00 RON</td>
+                            <td th:text="${item.quantity}">1</td>
+                            <td class="cart-line-total"
+                                th:text="${#numbers.formatDecimal(item.lineTotal.amount, 1, 2) + ' ' + item.lineTotal.currency}">0.00 RON</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="admin-cart-totals">
+                    <span>Subtotal: <strong th:text="${#numbers.formatDecimal(userCart.cart.subtotal.amount, 1, 2) + ' ' + userCart.cart.subtotal.currency}">0.00 RON</strong></span>
+                    <span th:if="${userCart.cart.totalDiscount != null and userCart.cart.totalDiscount.amount.signum() > 0}" class="summary-discount">
+                        Discount: <strong th:text="${'-' + #numbers.formatDecimal(userCart.cart.totalDiscount.amount, 1, 2) + ' ' + userCart.cart.totalDiscount.currency}">-0.00 RON</strong>
+                    </span>
+                    <span>Final Total: <strong th:text="${#numbers.formatDecimal(userCart.cart.finalTotal.amount, 1, 2) + ' ' + userCart.cart.finalTotal.currency}">0.00 RON</strong></span>
+                </div>
+            </div>
+        </article>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

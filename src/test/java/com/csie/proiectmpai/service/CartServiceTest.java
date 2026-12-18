@@ -7,12 +7,14 @@ import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,11 +38,17 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class CartServiceTest {
 
+    private static final Long USER_ID = 100L;
+    private static final Long OTHER_USER_ID = 200L;
+
     @Mock
     private CartItemRepository cartItemRepository;
 
     @Mock
     private ProductRepository productRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @Mock
     private PromotionService promotionService;
@@ -50,7 +58,8 @@ class CartServiceTest {
 
     @BeforeEach
     void setUp() {
-        cartService = new CartService(cartItemRepository, productRepository, promotionService, new MpaiShopMapper());
+        cartService = new CartService(
+                cartItemRepository, productRepository, userRepository, promotionService, new MpaiShopMapper());
         cleanCode = Product.builder()
                 .id(1L)
                 .sku("BOOK-001")
@@ -63,9 +72,9 @@ class CartServiceTest {
 
     @Test
     void getCartSummaryReturnsZeroTotalsWhenCartIsEmpty() {
-        when(cartItemRepository.findAllByOrderByIdAsc()).thenReturn(Collections.emptyList());
+        when(cartItemRepository.findAllByUserIdOrderByIdAsc(USER_ID)).thenReturn(Collections.emptyList());
 
-        CartSummaryDto summary = cartService.getCartSummary();
+        CartSummaryDto summary = cartService.getCartSummary(USER_ID);
 
         assertThat(summary.getItems()).isEmpty();
         assertThat(summary.getTotalQuantity()).isZero();
@@ -79,7 +88,7 @@ class CartServiceTest {
     @Test
     void getCartSummaryDelegatesToPromotionServiceAndCombinesBreakdown() {
         CartItem item = CartItem.builder().id(10L).product(cleanCode).quantity(3).build();
-        when(cartItemRepository.findAllByOrderByIdAsc()).thenReturn(List.of(item));
+        when(cartItemRepository.findAllByUserIdOrderByIdAsc(USER_ID)).thenReturn(List.of(item));
 
         PricingBreakdown breakdown = PricingBreakdown.builder()
                 .subtotal(Money.ofRon(new BigDecimal("300.00")))
@@ -97,7 +106,7 @@ class CartServiceTest {
                 .build();
         when(promotionService.calculatePricing(any(PricingContext.class))).thenReturn(breakdown);
 
-        CartSummaryDto summary = cartService.getCartSummary();
+        CartSummaryDto summary = cartService.getCartSummary(USER_ID);
 
         assertThat(summary.getItems()).hasSize(1);
         assertThat(summary.getTotalQuantity()).isEqualTo(3);
@@ -110,36 +119,39 @@ class CartServiceTest {
 
     @Test
     void addToCartCreatesNewItemAndIncrementsExistingWithinStock() {
+        User userRef = User.builder().id(USER_ID).username("andrei").build();
         when(productRepository.findById(1L)).thenReturn(Optional.of(cleanCode));
-        when(cartItemRepository.findByProductId(1L)).thenReturn(Optional.empty());
+        when(cartItemRepository.findByUserIdAndProductId(USER_ID, 1L)).thenReturn(Optional.empty());
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(userRef);
 
-        cartService.addToCart(1L, 2);
+        cartService.addToCart(USER_ID, 1L, 2);
 
         ArgumentCaptor<CartItem> captor = ArgumentCaptor.forClass(CartItem.class);
         verify(cartItemRepository).save(captor.capture());
         assertThat(captor.getValue().getQuantity()).isEqualTo(2);
+        assertThat(captor.getValue().getUser()).isEqualTo(userRef);
 
-        CartItem existing = CartItem.builder().id(10L).product(cleanCode).quantity(2).build();
-        when(cartItemRepository.findByProductId(1L)).thenReturn(Optional.of(existing));
+        CartItem existing = CartItem.builder().id(10L).user(userRef).product(cleanCode).quantity(2).build();
+        when(cartItemRepository.findByUserIdAndProductId(USER_ID, 1L)).thenReturn(Optional.of(existing));
 
-        cartService.addToCart(1L, 3);
+        cartService.addToCart(USER_ID, 1L, 3);
         assertThat(existing.getQuantity()).isEqualTo(5);
     }
 
     @Test
     void addToCartValidatesQuantityMissingProductAndStockLimit() {
-        assertThatThrownBy(() -> cartService.addToCart(1L, 0))
+        assertThatThrownBy(() -> cartService.addToCart(USER_ID, 1L, 0))
                 .isInstanceOf(IllegalArgumentException.class);
 
         when(productRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> cartService.addToCart(99L, 1))
+        assertThatThrownBy(() -> cartService.addToCart(USER_ID, 99L, 1))
                 .isInstanceOf(EntityNotFoundException.class);
 
         CartItem existing = CartItem.builder().id(10L).product(cleanCode).quantity(4).build();
         when(productRepository.findById(1L)).thenReturn(Optional.of(cleanCode));
-        when(cartItemRepository.findByProductId(1L)).thenReturn(Optional.of(existing));
+        when(cartItemRepository.findByUserIdAndProductId(USER_ID, 1L)).thenReturn(Optional.of(existing));
 
-        assertThatThrownBy(() -> cartService.addToCart(1L, 2))
+        assertThatThrownBy(() -> cartService.addToCart(USER_ID, 1L, 2))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("only 5 in stock");
     }
@@ -147,34 +159,54 @@ class CartServiceTest {
     @Test
     void updateQuantityUpdatesDeletesOnZeroOrThrowsOnInvalidStockOrMissingItem() {
         CartItem existing = CartItem.builder().id(10L).product(cleanCode).quantity(2).build();
-        when(cartItemRepository.findWithProductById(10L)).thenReturn(Optional.of(existing));
+        when(cartItemRepository.findWithProductByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(existing));
 
-        cartService.updateQuantity(10L, 4);
+        cartService.updateQuantity(USER_ID, 10L, 4);
         assertThat(existing.getQuantity()).isEqualTo(4);
         verify(cartItemRepository).save(existing);
 
-        cartService.updateQuantity(10L, 0);
+        cartService.updateQuantity(USER_ID, 10L, 0);
         verify(cartItemRepository).delete(existing);
 
-        assertThatThrownBy(() -> cartService.updateQuantity(10L, 6))
+        assertThatThrownBy(() -> cartService.updateQuantity(USER_ID, 10L, 6))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        when(cartItemRepository.findWithProductById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> cartService.updateQuantity(99L, 1))
+        when(cartItemRepository.findWithProductByIdAndUserId(99L, USER_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> cartService.updateQuantity(USER_ID, 99L, 1))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void removeItemAndClearCartWorkAsExpected() {
-        when(cartItemRepository.deleteByIdReturningCount(10L)).thenReturn(1);
-        cartService.removeItem(10L);
-        verify(cartItemRepository).deleteByIdReturningCount(10L);
+        when(cartItemRepository.deleteByIdAndUserIdReturningCount(10L, USER_ID)).thenReturn(1);
+        cartService.removeItem(USER_ID, 10L);
+        verify(cartItemRepository).deleteByIdAndUserIdReturningCount(10L, USER_ID);
 
-        when(cartItemRepository.deleteByIdReturningCount(99L)).thenReturn(0);
-        assertThatThrownBy(() -> cartService.removeItem(99L))
+        when(cartItemRepository.deleteByIdAndUserIdReturningCount(99L, USER_ID)).thenReturn(0);
+        assertThatThrownBy(() -> cartService.removeItem(USER_ID, 99L))
                 .isInstanceOf(EntityNotFoundException.class);
 
-        cartService.clearCart();
-        verify(cartItemRepository).deleteAllInBatch();
+        cartService.clearCart(USER_ID);
+        verify(cartItemRepository).deleteAllByUserId(USER_ID);
+    }
+
+    @Test
+    void getCartItemCountReturnsZeroForAnonymousUserWithoutQueryingDb() {
+        assertThat(cartService.getCartItemCount(null)).isZero();
+        verifyNoInteractions(cartItemRepository);
+    }
+
+    @Test
+    void multiUserIsolationPreventsCrossUserCartMutation() {
+        when(cartItemRepository.findWithProductByIdAndUserId(10L, OTHER_USER_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> cartService.updateQuantity(OTHER_USER_ID, 10L, 1))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        when(cartItemRepository.deleteByIdAndUserIdReturningCount(10L, OTHER_USER_ID)).thenReturn(0);
+        assertThatThrownBy(() -> cartService.removeItem(OTHER_USER_ID, 10L))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        cartService.clearCart(USER_ID);
+        verify(cartItemRepository).deleteAllByUserId(USER_ID);
     }
 }

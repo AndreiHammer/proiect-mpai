@@ -4,7 +4,6 @@ import com.csie.proiectmpai.model.dto.CatalogPageDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.form.CatalogFilterForm;
-import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;
 import com.csie.proiectmpai.utils.Constants;
@@ -22,7 +21,6 @@ public class CatalogController {
 
     private final ProductService productService;
     private final PromotionService promotionService;
-    private final CartService cartService;
 
     @GetMapping("/")
     public String home() {
@@ -43,8 +41,6 @@ public class CatalogController {
                 .activePromotions(promotionService.getActivePromotions())
                 .build();
 
-        final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_CATALOG, Constants.MODEL_PAGE, page);
-        modelAndView.addObject(Constants.MODEL_CART_COUNT, cartService.getCartItemCount());
-        return modelAndView;
+        return new ModelAndView(Constants.VIEW_CATALOG, Constants.MODEL_PAGE, page);
     }
 }

@@ -3,9 +3,12 @@ package com.csie.proiectmpai.service;
 import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.User;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,8 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -22,13 +27,48 @@ import java.util.Optional;
 public class CartService {
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
+    private final UserRepository userRepository;
     private final PromotionService promotionService;
     private final MpaiShopMapper mpaiShopMapper;
 
     @Transactional(readOnly = true)
-    public CartSummaryDto getCartSummary() {
-        final List<CartItem> cartItems = cartItemRepository.findAllByOrderByIdAsc();
+    public CartSummaryDto getCartSummary(Long userId) {
+        final List<CartItem> cartItems = cartItemRepository.findAllByUserIdOrderByIdAsc(userId);
+        return buildCartSummaryFromItems(cartItems);
+    }
 
+    @Transactional(readOnly = true)
+    public List<UserCartDto> getAllCustomerCarts(Long filterUserId) {
+        final List<User> customers = filterUserId != null
+                ? userRepository.findById(filterUserId)
+                .filter(user -> user.getRole() == UserRole.CUSTOMER)
+                .map(List::of)
+                .orElseGet(List::of)
+                : userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER);
+
+        if (customers.isEmpty()) {
+            return List.of();
+        }
+
+        final List<CartItem> allItems = filterUserId != null
+                ? cartItemRepository.findAllByUserIdOrderByIdAsc(filterUserId)
+                : cartItemRepository.findAllByOrderByUserIdAscIdAsc();
+
+        final Map<Long, List<CartItem>> itemsByUserId = allItems.stream()
+                .collect(Collectors.groupingBy(item -> item.getUser().getId()));
+
+        return customers.stream()
+                .map(customer -> UserCartDto.builder()
+                        .userId(customer.getId())
+                        .username(customer.getUsername())
+                        .fullName(customer.getFullName())
+                        .email(customer.getEmail())
+                        .cart(buildCartSummaryFromItems(itemsByUserId.getOrDefault(customer.getId(), List.of())))
+                        .build())
+                .toList();
+    }
+
+    private CartSummaryDto buildCartSummaryFromItems(List<CartItem> cartItems) {
         if (cartItems.isEmpty()) {
             log.info("Cart summary requested: cart is empty");
             return buildEmptyCartSummary();
@@ -95,12 +135,15 @@ public class CartService {
     }
 
     @Transactional(readOnly = true)
-    public int getCartItemCount() {
-        return cartItemRepository.getTotalQuantity();
+    public int getCartItemCount(Long userId) {
+        if (userId == null) {
+            return 0;
+        }
+        return cartItemRepository.getTotalQuantityByUserId(userId);
     }
 
     @Transactional
-    public void addToCart(Long productId, int quantity) {
+    public void addToCart(Long userId, Long productId, int quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be greater than 0");
         }
@@ -108,7 +151,7 @@ public class CartService {
         final Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new EntityNotFoundException("Product not found with id: " + productId));
 
-        final Optional<CartItem> existing = cartItemRepository.findByProductId(productId);
+        final Optional<CartItem> existing = cartItemRepository.findByUserIdAndProductId(userId, productId);
 
         final int currentQuantity = existing.map(CartItem::getQuantity).orElse(0);
         final int newQuantity = currentQuantity + quantity;
@@ -116,18 +159,19 @@ public class CartService {
         validateStockForAdd(productId, product, quantity, currentQuantity, newQuantity);
 
         final CartItem cartItem = existing.orElseGet(() -> CartItem.builder()
+                .user(userRepository.getReferenceById(userId))
                 .product(product)
                 .build());
         cartItem.setQuantity(newQuantity);
 
         cartItemRepository.save(cartItem);
-        log.info("Added {} unit(s) of '{}' (productId={}) to cart; new quantity={}/{}",
-                quantity, product.getName(), productId, newQuantity, product.getStockQuantity());
+        log.info("Added {} unit(s) of '{}' (productId={}) to cart for userId={}; new quantity={}/{}",
+                quantity, product.getName(), productId, userId, newQuantity, product.getStockQuantity());
     }
 
     @Transactional
-    public void updateQuantity(Long cartItemId, int quantity) {
-        final CartItem cartItem = cartItemRepository.findWithProductById(cartItemId)
+    public void updateQuantity(Long userId, Long cartItemId, int quantity) {
+        final CartItem cartItem = cartItemRepository.findWithProductByIdAndUserId(cartItemId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Cart item not found with id: " + cartItemId));
 
         if (quantity <= 0) {
@@ -181,8 +225,8 @@ public class CartService {
     }
 
     @Transactional
-    public void removeItem(Long cartItemId) {
-        final int deleted = cartItemRepository.deleteByIdReturningCount(cartItemId);
+    public void removeItem(Long userId, Long cartItemId) {
+        final int deleted = cartItemRepository.deleteByIdAndUserIdReturningCount(cartItemId, userId);
         if (deleted == 0) {
             throw new EntityNotFoundException("Cart item not found with id: " + cartItemId);
         }
@@ -190,8 +234,8 @@ public class CartService {
     }
 
     @Transactional
-    public void clearCart() {
-        cartItemRepository.deleteAllInBatch();
-        log.info("Cleared all items from cart");
+    public void clearCart(Long userId) {
+        cartItemRepository.deleteAllByUserId(userId);
+        log.info("Cleared all items from cart for userId={}", userId);
     }
 }

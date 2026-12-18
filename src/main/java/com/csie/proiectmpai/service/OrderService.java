@@ -8,6 +8,7 @@ import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.service.observer.OrderEventPublisher;
@@ -15,6 +16,7 @@ import com.csie.proiectmpai.service.state.OrderStateResolver;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,38 +38,59 @@ public class OrderService {
     private final ProductRepository productRepository;
 
     @Transactional(readOnly = true)
-    public List<OrderDto> getAllOrders() {
-        final List<OrderDto> orders = customerOrderRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(this::toOrderDto)
+    public List<OrderDto> getAllOrders(Long userId, UserRole role) {
+        return getAllOrders(userId, role, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderDto> getAllOrders(Long userId, UserRole role, Long filterUserId) {
+        final boolean isAdmin = role == UserRole.ADMIN;
+        final List<CustomerOrder> entities;
+        if (isAdmin) {
+            entities = filterUserId != null
+                    ? customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(filterUserId)
+                    : customerOrderRepository.findAllByOrderByCreatedAtDesc();
+        } else {
+            entities = customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(userId);
+        }
+
+        final List<OrderDto> orders = entities.stream()
+                .map(order -> toOrderDto(order, role))
                 .toList();
 
-        log.debug("Fetched {} orders", orders.size());
+        log.debug("Fetched {} orders for userId={} (role={}, filterUserId={})",
+                orders.size(), userId, role, filterUserId);
         return orders;
     }
 
     @Transactional(readOnly = true)
-    public OrderDto getOrderById(Long orderId) {
-        log.debug("Fetching order by id {}", orderId);
-        return customerOrderRepository.findWithItemsById(orderId)
-                .map(this::toOrderDto)
-                .orElseThrow(() -> new EntityNotFoundException("Order not found with id: " + orderId));
+    public OrderDto getOrderById(Long orderId, Long userId, UserRole role) {
+        log.debug("Fetching order by id {} for userId={} (role={})", orderId, userId, role);
+        final CustomerOrder order = findOrderForUser(orderId, userId, role);
+        return toOrderDto(order, role);
     }
 
     @Transactional(readOnly = true)
-    public OrderDto getOrderByOrderNumber(String orderNumber) {
-        log.debug("Fetching order by order number {}", orderNumber);
-        return customerOrderRepository.findByOrderNumber(orderNumber)
-                .map(this::toOrderDto)
+    public OrderDto getOrderByOrderNumber(String orderNumber, Long userId, UserRole role) {
+        log.debug("Fetching order by order number {} for userId={} (role={})", orderNumber, userId, role);
+        final boolean isAdmin = role == UserRole.ADMIN;
+        return (isAdmin
+                ? customerOrderRepository.findByOrderNumber(orderNumber)
+                : customerOrderRepository.findByOrderNumberAndUserId(orderNumber, userId))
+                .map(order -> toOrderDto(order, role))
                 .orElseThrow(() -> new EntityNotFoundException("Order not found with order number: " + orderNumber));
     }
 
     @Transactional
-    public OrderDto applyAction(Long orderId, OrderAction action) {
-        final CustomerOrder order = customerOrderRepository.findWithItemsById(orderId)
-                .orElseThrow(() -> new EntityNotFoundException("Order not found with id: " + orderId));
+    public OrderDto applyAction(Long orderId, OrderAction action, Long userId, UserRole role) {
+        if (action == null || !action.isAllowedFor(role)) {
+            log.warn("Rejected unauthorized action {} by userId={} (role={}) on orderId={}",
+                    action, userId, role, orderId);
+            throw new AccessDeniedException("Role " + role + " is not permitted to perform action: " + action);
+        }
 
+        final CustomerOrder order = findOrderForUser(orderId, userId, role);
         final OrderStatus previousStatus = order.getStatus();
-
         final OrderStatus newStatus = orderStateResolver.transition(previousStatus, action);
 
         order.setStatus(newStatus);
@@ -79,14 +102,28 @@ public class OrderService {
 
         publishStatusChange(order, action, previousStatus, newStatus);
 
-        log.info("Order {}:{} transitioned from {} to {}",
-                order.getId(), order.getOrderNumber(), previousStatus, newStatus);
+        log.info("Order {}:{} transitioned from {} to {} by userId={} (role={})",
+                order.getId(), order.getOrderNumber(), previousStatus, newStatus, userId, role);
 
-        return toOrderDto(order);
+        return toOrderDto(order, role);
     }
 
-    private OrderDto toOrderDto(CustomerOrder order) {
-        return mpaiShopMapper.toOrderDto(order, orderStateResolver.getAllowedActions(order.getStatus()));
+    private CustomerOrder findOrderForUser(Long orderId, Long userId, UserRole role) {
+        final boolean isAdmin = role == UserRole.ADMIN;
+        return (isAdmin
+                ? customerOrderRepository.findWithItemsById(orderId)
+                : customerOrderRepository.findWithItemsByIdAndUserId(orderId, userId))
+                .orElseThrow(() -> new EntityNotFoundException("Order not found with id: " + orderId));
+    }
+
+    private OrderDto toOrderDto(CustomerOrder order, UserRole role) {
+        return mpaiShopMapper.toOrderDto(order, getAllowedActionsForRole(order.getStatus(), role));
+    }
+
+    private List<OrderAction> getAllowedActionsForRole(OrderStatus status, UserRole role) {
+        return orderStateResolver.getAllowedActions(status).stream()
+                .filter(action -> action.isAllowedFor(role))
+                .toList();
     }
 
     private void restoreStockOnCancelledOrder(CustomerOrder order) {

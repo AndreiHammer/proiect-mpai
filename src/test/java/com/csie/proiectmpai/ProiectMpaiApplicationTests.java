@@ -26,6 +26,13 @@ class ProiectMpaiApplicationTests {
         Integer auditCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM audit_events", Integer.class);
         Integer orderCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM customer_orders", Integer.class);
         Integer orderItemCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class);
+        Integer userCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM users", Integer.class);
+        Integer adminCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE role = 'ADMIN'", Integer.class);
+        Integer customerCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE role = 'CUSTOMER'", Integer.class);
+        Integer ordersWithUser = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_orders WHERE user_id IS NOT NULL", Integer.class);
 
         assertThat(productCount).isEqualTo(10);
         assertThat(promotionCount).isEqualTo(5);
@@ -34,6 +41,10 @@ class ProiectMpaiApplicationTests {
         assertThat(auditCount).isEqualTo(6);
         assertThat(orderCount).isEqualTo(3);
         assertThat(orderItemCount).isEqualTo(6);
+        assertThat(userCount).isEqualTo(3);
+        assertThat(adminCount).isEqualTo(1);
+        assertThat(customerCount).isEqualTo(2);
+        assertThat(ordersWithUser).isEqualTo(3);
     }
 
     @Test
@@ -50,7 +61,8 @@ class ProiectMpaiApplicationTests {
                 "idx_audit_events_order_number_created_at_id",
                 "idx_audit_events_event_type_created_at_id",
                 "idx_promotions_active_priority",
-                "idx_products_category_price"
+                "idx_products_category_price",
+                "idx_customer_orders_user_created_at"
         );
 
         Integer versionedProducts = jdbcTemplate.queryForObject(

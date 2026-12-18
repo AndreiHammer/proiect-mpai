@@ -1,0 +1,61 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-seed-users-and-backfill-orders
+      author: proiect-mpai
+      changes:
+        - insert:
+            tableName: users
+            columns:
+              - column: { name: username, value: "admin" }
+              - column: { name: email, value: "admin@mpaishop.ro" }
+              - column: { name: password_hash, value: "$2a$10$eLPCZeBf3sH1tTbjyPzsfusts4Zie7Oq0rUzIDmk/495vXLpWPZya" }
+              - column: { name: full_name, value: "Store Administrator" }
+              - column: { name: role, value: "ADMIN" }
+              - column: { name: enabled, valueBoolean: true }
+        - insert:
+            tableName: users
+            columns:
+              - column: { name: username, value: "andreiciocan" }
+              - column: { name: email, value: "andrei.ciocan@example.com" }
+              - column: { name: password_hash, value: "$2a$10$/Hdtc9lJwGGb0hsfOHUy1u.B5rQNd52D/E.6ZM0ZMdjyJAEPgqw8e" }
+              - column: { name: full_name, value: "Andrei Ciocan" }
+              - column: { name: role, value: "CUSTOMER" }
+              - column: { name: enabled, valueBoolean: true }
+        - insert:
+            tableName: users
+            columns:
+              - column: { name: username, value: "mateiciobanu" }
+              - column: { name: email, value: "matei.ciobanu@example.com" }
+              - column: { name: password_hash, value: "$2a$10$jOYv3snfdJrqa5Tdg5xLVuHx6rd4EOdex/54jfLY2yjL86wSdpm8G" }
+              - column: { name: full_name, value: "Matei Ciobanu" }
+              - column: { name: role, value: "CUSTOMER" }
+              - column: { name: enabled, valueBoolean: true }
+
+        - update:
+            tableName: customer_orders
+            columns:
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE username = 'andreiciocan')"
+            where: "order_number IN ('ORD-DEMO-0001', 'ORD-DEMO-0003')"
+
+        - update:
+            tableName: customer_orders
+            columns:
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE username = 'mateiciobanu')"
+            where: "order_number = 'ORD-DEMO-0002'"
+
+        - update:
+            tableName: customer_orders
+            columns:
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE username = 'andreiciocan')"
+            where: "user_id IS NULL"
+
+        - addNotNullConstraint:
+            tableName: customer_orders
+            columnName: user_id
+            columnDataType: BIGINT

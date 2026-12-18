@@ -2,15 +2,19 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +56,9 @@ class CheckoutFacadeIntegrationTest {
     private CustomerOrderRepository customerOrderRepository;
 
     @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
     private OrderService orderService;
 
     @Autowired
@@ -60,10 +67,14 @@ class CheckoutFacadeIntegrationTest {
     private Product book;
     private Product headphones;
     private Product ssd;
+    private User andrei;
+    private User matei;
 
     @BeforeEach
     void setUp() {
         cartItemRepository.deleteAll();
+        andrei = userRepository.findByUsername("andreiciocan").orElseThrow();
+        matei = userRepository.findByUsername("mateiciobanu").orElseThrow();
         book = productRepository.findBySkuIgnoreCase("BOOK-001").orElseThrow();
         headphones = productRepository.findBySkuIgnoreCase("ELEC-001").orElseThrow();
         ssd = productRepository.findBySkuIgnoreCase("ELEC-003").orElseThrow();
@@ -79,8 +90,8 @@ class CheckoutFacadeIntegrationTest {
 
     @Test
     void placeOrderAppliesStackedPromotionsDecrementsStockClearsCartAndPersistsAudit() {
-        cartService.addToCart(book.getId(), 3);
-        cartService.addToCart(headphones.getId(), 1);
+        cartService.addToCart(andrei.getId(), book.getId(), 3);
+        cartService.addToCart(andrei.getId(), headphones.getId(), 1);
 
         CheckoutForm form = CheckoutForm.builder()
                 .customerName("  Andrei Popescu  ")
@@ -88,7 +99,7 @@ class CheckoutFacadeIntegrationTest {
                 .shippingAddress("Str. Dorobanti nr. 15")
                 .build();
 
-        OrderDto created = checkoutFacade.placeOrder(form);
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), form);
 
         assertThat(created.getId()).isNotNull();
         assertThat(created.getOrderNumber()).startsWith("ORD-");
@@ -115,9 +126,9 @@ class CheckoutFacadeIntegrationTest {
 
     @Test
     void placeOrderTriggersLowStockAlertWhenStockDropsToThreeOrBelow() {
-        cartService.addToCart(ssd.getId(), 1);
+        cartService.addToCart(andrei.getId(), ssd.getId(), 1);
 
-        OrderDto created = checkoutFacade.placeOrder(CheckoutForm.builder()
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
                 .customerName("Maria Ionescu")
                 .customerEmail("maria@example.com")
                 .shippingAddress("Cluj-Napoca")
@@ -138,33 +149,33 @@ class CheckoutFacadeIntegrationTest {
                 .shippingAddress("Test Address")
                 .build();
 
-        assertThatThrownBy(() -> checkoutFacade.placeOrder(null))
+        assertThatThrownBy(() -> checkoutFacade.placeOrder(andrei.getId(), null))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        assertThatThrownBy(() -> checkoutFacade.placeOrder(validForm))
+        assertThatThrownBy(() -> checkoutFacade.placeOrder(andrei.getId(), validForm))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("empty cart");
 
-        cartService.addToCart(ssd.getId(), 4);
+        cartService.addToCart(andrei.getId(), ssd.getId(), 4);
         ssd.setStockQuantity(2);
         productRepository.save(ssd);
 
         long ordersBefore = customerOrderRepository.count();
 
-        assertThatThrownBy(() -> checkoutFacade.placeOrder(validForm))
+        assertThatThrownBy(() -> checkoutFacade.placeOrder(andrei.getId(), validForm))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Insufficient stock");
 
         assertThat(customerOrderRepository.count()).isEqualTo(ordersBefore);
         assertThat(productRepository.findById(ssd.getId()).orElseThrow().getStockQuantity()).isEqualTo(2);
-        assertThat(cartItemRepository.getTotalQuantity()).isEqualTo(4);
+        assertThat(cartItemRepository.getTotalQuantityByUserId(andrei.getId())).isEqualTo(4);
     }
 
     @Test
     void placeOrderWithPayNowTransitionsToPaidAndRecordsBothAuditEvents() {
-        cartService.addToCart(book.getId(), 2);
+        cartService.addToCart(andrei.getId(), book.getId(), 2);
 
-        OrderDto created = checkoutFacade.placeOrder(CheckoutForm.builder()
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
                 .customerName("Elena Radu")
                 .customerEmail("elena@example.com")
                 .shippingAddress("Str. Aviatorilor nr. 20")
@@ -172,7 +183,7 @@ class CheckoutFacadeIntegrationTest {
                 .build());
 
         assertThat(created.getOrderStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(created.getAllowedActions()).containsExactly(OrderAction.SHIP, OrderAction.CANCEL);
+        assertThat(created.getAllowedActions()).containsExactly(OrderAction.CANCEL);
         assertThat(cartItemRepository.findAll()).isEmpty();
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(13);
 
@@ -211,10 +222,10 @@ class CheckoutFacadeIntegrationTest {
 
     @Test
     void cancelOrderRestoresStockForAllItemsInBatch() {
-        cartService.addToCart(book.getId(), 3);
-        cartService.addToCart(headphones.getId(), 2);
+        cartService.addToCart(andrei.getId(), book.getId(), 3);
+        cartService.addToCart(andrei.getId(), headphones.getId(), 2);
 
-        OrderDto created = checkoutFacade.placeOrder(CheckoutForm.builder()
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
                 .customerName("Cancel Batch Test")
                 .customerEmail("cancel@example.com")
                 .shippingAddress("Str. Victoriei nr. 10")
@@ -223,11 +234,31 @@ class CheckoutFacadeIntegrationTest {
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(12);
         assertThat(productRepository.findById(headphones.getId()).orElseThrow().getStockQuantity()).isEqualTo(6);
 
-        OrderDto cancelled = orderService.applyAction(created.getId(), OrderAction.CANCEL);
+        OrderDto cancelled = orderService.applyAction(created.getId(), OrderAction.CANCEL, andrei.getId(), UserRole.CUSTOMER);
 
         assertThat(cancelled.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(15);
         assertThat(productRepository.findById(headphones.getId()).orElseThrow().getStockQuantity()).isEqualTo(8);
+    }
+
+    @Test
+    void placeOrderOnlyClearsPlacingUsersCartAndLinksOrderToUser() {
+        cartService.addToCart(andrei.getId(), book.getId(), 1);
+        cartService.addToCart(matei.getId(), headphones.getId(), 1);
+
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
+                .customerName("Andrei Ciocan")
+                .customerEmail("andrei.ciocan@example.com")
+                .shippingAddress("Str. Dorobanti nr. 15")
+                .build());
+
+        assertThat(cartItemRepository.getTotalQuantityByUserId(andrei.getId())).isZero();
+        assertThat(cartItemRepository.getTotalQuantityByUserId(matei.getId())).isEqualTo(1);
+
+        CustomerOrder persisted = customerOrderRepository.findWithItemsByIdAndUserId(created.getId(), andrei.getId())
+                .orElseThrow();
+        assertThat(persisted.getOrderNumber()).isEqualTo(created.getOrderNumber());
+        assertThat(customerOrderRepository.findWithItemsByIdAndUserId(created.getId(), matei.getId())).isEmpty();
     }
 
     private List<Integer> runConcurrentStockDecrements(Long productId, int quantity, int threadCount)

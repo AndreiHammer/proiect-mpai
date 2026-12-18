@@ -5,6 +5,8 @@ import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.PromotionRepository;
+import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.service.CustomUserDetails;
 import com.csie.proiectmpai.utils.Constants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -50,23 +54,33 @@ class WebMvcFlowIntegrationTest {
     @Autowired
     private PromotionRepository promotionRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    private CustomUserDetails adminDetails;
+    private CustomUserDetails andreiDetails;
+
     @BeforeEach
     void setUp() {
         cartItemRepository.deleteAll();
+        adminDetails = CustomUserDetails.from(userRepository.findByUsername("admin").orElseThrow());
+        andreiDetails = CustomUserDetails.from(userRepository.findByUsername("andreiciocan").orElseThrow());
     }
 
     @Test
     void adminProductsCrudAndValidationFlowWorks() throws Exception {
-        mockMvc.perform(get("/admin"))
+        mockMvc.perform(get("/admin").with(user(adminDetails)))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/products"));
 
-        mockMvc.perform(get("/admin/products"))
+        mockMvc.perform(get("/admin/products").with(user(adminDetails)))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_PRODUCTS))
                 .andExpect(content().string(containsString("BOOK-001")));
 
         mockMvc.perform(post("/admin/products")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("sku", "")
                         .param("name", "")
                         .param("category", "BOOKS")
@@ -78,6 +92,8 @@ class WebMvcFlowIntegrationTest {
                         Constants.MODEL_PRODUCT_FORM, "sku", "name", "price", "stockQuantity"));
 
         mockMvc.perform(post("/admin/products")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("sku", "BOOK-ADMIN-1")
                         .param("name", "Admin Test Book")
                         .param("description", "Created via Admin MVC")
@@ -90,12 +106,14 @@ class WebMvcFlowIntegrationTest {
 
         Product created = productRepository.findBySkuIgnoreCase("BOOK-ADMIN-1").orElseThrow();
 
-        mockMvc.perform(get("/admin/products/" + created.getId() + "/edit"))
+        mockMvc.perform(get("/admin/products/" + created.getId() + "/edit").with(user(adminDetails)))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_PRODUCTS))
                 .andExpect(content().string(containsString("Update Product")));
 
         mockMvc.perform(post("/admin/products")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("id", created.getId().toString())
                         .param("sku", "BOOK-ADMIN-1")
                         .param("name", "Admin Test Book Updated")
@@ -109,7 +127,9 @@ class WebMvcFlowIntegrationTest {
         assertThat(productRepository.findById(created.getId()).orElseThrow().getName())
                 .isEqualTo("Admin Test Book Updated");
 
-        mockMvc.perform(post("/admin/products/" + created.getId() + "/delete"))
+        mockMvc.perform(post("/admin/products/" + created.getId() + "/delete")
+                        .with(user(adminDetails))
+                        .with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/products"))
                 .andExpect(flash().attributeExists(Constants.FLASH_SUCCESS));
@@ -119,12 +139,14 @@ class WebMvcFlowIntegrationTest {
 
     @Test
     void adminPromotionsCrudToggleAndValidationFlowWorks() throws Exception {
-        mockMvc.perform(get("/admin/promotions"))
+        mockMvc.perform(get("/admin/promotions").with(user(adminDetails)))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_PROMOTIONS))
                 .andExpect(content().string(containsString("2+1 Gratis la Cărți")));
 
         mockMvc.perform(post("/admin/promotions")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("name", "Invalid Threshold")
                         .param("type", "THRESHOLD")
                         .param("discountAmount", "50.00")
@@ -135,6 +157,8 @@ class WebMvcFlowIntegrationTest {
                         Constants.MODEL_PROMOTION_FORM, "minOrderAmountValidForThreshold"));
 
         mockMvc.perform(post("/admin/promotions")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("name", "Admin 10% Home")
                         .param("description", "10% off Home")
                         .param("type", "PERCENTAGE")
@@ -152,14 +176,18 @@ class WebMvcFlowIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        mockMvc.perform(post("/admin/promotions/" + created.getId() + "/toggle"))
+        mockMvc.perform(post("/admin/promotions/" + created.getId() + "/toggle")
+                        .with(user(adminDetails))
+                        .with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/promotions"))
                 .andExpect(flash().attribute(Constants.FLASH_SUCCESS, containsString("inactive")));
 
         assertThat(promotionRepository.findById(created.getId()).orElseThrow().isActive()).isFalse();
 
-        mockMvc.perform(post("/admin/promotions/" + created.getId() + "/delete"))
+        mockMvc.perform(post("/admin/promotions/" + created.getId() + "/delete")
+                        .with(user(adminDetails))
+                        .with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/promotions"));
     }
@@ -167,6 +195,8 @@ class WebMvcFlowIntegrationTest {
     @Test
     void endToEndFlowKeepsLowStockAlertsAdminOnlyAndCompletesOrderLifecycle() throws Exception {
         mockMvc.perform(post("/admin/products")
+                        .with(user(adminDetails))
+                        .with(csrf())
                         .param("sku", "E2E-LOW-1")
                         .param("name", "E2E Low Stock Gadget")
                         .param("category", "ELECTRONICS")
@@ -177,6 +207,8 @@ class WebMvcFlowIntegrationTest {
         Product product = productRepository.findBySkuIgnoreCase("E2E-LOW-1").orElseThrow();
 
         mockMvc.perform(post("/cart/add")
+                        .with(user(andreiDetails))
+                        .with(csrf())
                         .param("productId", product.getId().toString())
                         .param("quantity", "1")
                         .param("redirectTo", "/cart"))
@@ -184,6 +216,8 @@ class WebMvcFlowIntegrationTest {
                 .andExpect(redirectedUrl("/cart"));
 
         MvcResult checkoutResult = mockMvc.perform(post("/cart/checkout")
+                        .with(user(andreiDetails))
+                        .with(csrf())
                         .param("customerName", "Flow Customer")
                         .param("customerEmail", "flow@example.com")
                         .param("shippingAddress", "Str. Victoriei nr. 1"))
@@ -194,25 +228,36 @@ class WebMvcFlowIntegrationTest {
         String orderUrl = checkoutResult.getResponse().getRedirectedUrl();
         assertThat(orderUrl).isNotNull();
 
-        mockMvc.perform(get(orderUrl))
+        mockMvc.perform(get(orderUrl).with(user(andreiDetails)))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ORDER_DETAIL))
                 .andExpect(content().string(containsString("Order Created")))
                 .andExpect(content().string(not(containsString("Low Stock Alert"))));
 
-        mockMvc.perform(get("/admin/audit").param("eventType", "LOW_STOCK_ALERT"))
+        mockMvc.perform(get("/admin/audit")
+                        .with(user(adminDetails))
+                        .param("eventType", "LOW_STOCK_ALERT"))
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_ADMIN_AUDIT))
                 .andExpect(content().string(containsString("E2E-LOW-1")));
 
-        mockMvc.perform(post(orderUrl + "/action").param("action", "PAY"))
+        mockMvc.perform(post(orderUrl + "/action")
+                        .with(user(andreiDetails))
+                        .with(csrf())
+                        .param("action", "PAY"))
                 .andExpect(status().is3xxRedirection());
-        mockMvc.perform(post(orderUrl + "/action").param("action", "SHIP"))
+        mockMvc.perform(post(orderUrl + "/action")
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("action", "SHIP"))
                 .andExpect(status().is3xxRedirection());
-        mockMvc.perform(post(orderUrl + "/action").param("action", "DELIVER"))
+        mockMvc.perform(post(orderUrl + "/action")
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("action", "DELIVER"))
                 .andExpect(status().is3xxRedirection());
 
-        mockMvc.perform(get(orderUrl))
+        mockMvc.perform(get(orderUrl).with(user(andreiDetails)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Delivered")));
     }
@@ -220,6 +265,7 @@ class WebMvcFlowIntegrationTest {
     @Test
     void adminRestEndpointsWorkEndToEnd() throws Exception {
         MvcResult createResult = mockMvc.perform(post("/api/mpai/shop/admin/products")
+                        .with(user(adminDetails))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -239,10 +285,11 @@ class WebMvcFlowIntegrationTest {
         Integer productId = com.jayway.jsonpath.JsonPath.read(
                 createResult.getResponse().getContentAsString(), "$.id");
 
-        mockMvc.perform(delete("/api/mpai/shop/admin/products/" + productId))
+        mockMvc.perform(delete("/api/mpai/shop/admin/products/" + productId).with(user(adminDetails)))
                 .andExpect(status().isNoContent());
 
         MvcResult promoResult = mockMvc.perform(post("/api/mpai/shop/admin/promotions")
+                        .with(user(adminDetails))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -262,14 +309,15 @@ class WebMvcFlowIntegrationTest {
         Integer promoId = com.jayway.jsonpath.JsonPath.read(
                 promoResult.getResponse().getContentAsString(), "$.id");
 
-        mockMvc.perform(patch("/api/mpai/shop/admin/promotions/" + promoId + "/toggle"))
+        mockMvc.perform(patch("/api/mpai/shop/admin/promotions/" + promoId + "/toggle")
+                        .with(user(adminDetails)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active", is(false)));
 
-        mockMvc.perform(delete("/api/mpai/shop/admin/promotions/" + promoId))
+        mockMvc.perform(delete("/api/mpai/shop/admin/promotions/" + promoId).with(user(adminDetails)))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/mpai/shop/admin/audit"))
+        mockMvc.perform(get("/api/mpai/shop/admin/audit").with(user(adminDetails)))
                 .andExpect(status().isOk());
     }
 }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Register')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar('register')}"></header>
+
+<main class="container main-content">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <section class="card auth-card">
+        <h1>Create Account</h1>
+        <p class="subtitle">Register a customer account to save your cart and place orders.</p>
+
+        <form th:action="@{/register}" th:object="${registrationForm}" method="post" class="checkout-form">
+            <div class="form-field">
+                <label for="username">Username</label>
+                <input id="username" type="text" th:field="*{username}" required minlength="3" maxlength="50"
+                       autocomplete="username" placeholder="e.g. ionpopescu">
+                <span class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Username error</span>
+            </div>
+
+            <div class="form-field">
+                <label for="email">Email</label>
+                <input id="email" type="email" th:field="*{email}" required maxlength="150"
+                       autocomplete="email" placeholder="e.g. ion.popescu@example.com">
+                <span class="field-error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Email error</span>
+            </div>
+
+            <div class="form-field">
+                <label for="fullName">Full Name</label>
+                <input id="fullName" type="text" th:field="*{fullName}" required maxlength="150"
+                       autocomplete="name" placeholder="e.g. Ion Popescu">
+                <span class="field-error" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}">Full name error</span>
+            </div>
+
+            <div class="form-field">
+                <label for="password">Password</label>
+                <input id="password" type="password" th:field="*{password}" required minlength="6" maxlength="100"
+                       autocomplete="new-password" placeholder="At least 6 characters">
+                <span class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Password error</span>
+            </div>
+
+            <div class="form-field">
+                <label for="confirmPassword">Confirm Password</label>
+                <input id="confirmPassword" type="password" th:field="*{confirmPassword}" required
+                       autocomplete="new-password" placeholder="Repeat your password">
+                <span class="field-error" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Confirm error</span>
+                <span class="field-error" th:if="${#fields.hasErrors('passwordsMatching')}" th:errors="*{passwordsMatching}">Mismatch error</span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+        </form>
+
+        <p class="auth-footer">
+            Already have an account? <a th:href="@{/login}" class="promo-cart-link">Sign in</a>
+        </p>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -6,9 +6,9 @@
 
 <main class="container main-content">
     <section class="card empty-state error-card">
-        <div class="error-code" th:text="${statusCode != null ? statusCode : 500}">500</div>
-        <h1 th:text="${errorTitle != null ? errorTitle : 'Unexpected Error'}">Unexpected Error</h1>
-        <p th:text="${errorMessage != null ? errorMessage : 'An unexpected error occurred.'}">
+        <div class="error-code" th:text="${statusCode != null ? statusCode : (status != null ? status : 500)}">500</div>
+        <h1 th:text="${errorTitle != null ? errorTitle : (error != null ? error : 'Unexpected Error')}">Unexpected Error</h1>
+        <p th:text="${errorMessage != null ? errorMessage : (message != null and !#strings.isEmpty(message) ? message : 'An unexpected error occurred.')}">
             An unexpected error occurred.
         </p>
         <div class="button-group error-actions">

@@ -10,6 +10,7 @@ import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.AuditEventRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -92,7 +94,7 @@ class OrderAndAuditServiceTest {
         when(customerOrderRepository.findWithItemsById(1L)).thenReturn(Optional.of(order));
         when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        OrderDto result = orderService.applyAction(1L, OrderAction.PAY);
+        OrderDto result = orderService.applyAction(1L, OrderAction.PAY, 1L, UserRole.ADMIN);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(result.getAllowedActions()).containsExactly(OrderAction.SHIP, OrderAction.CANCEL);
@@ -139,7 +141,7 @@ class OrderAndAuditServiceTest {
         when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
         when(productRepository.findAllById(any())).thenReturn(List.of(existingProduct));
 
-        OrderDto result = orderService.applyAction(2L, OrderAction.CANCEL);
+        OrderDto result = orderService.applyAction(2L, OrderAction.CANCEL, 1L, UserRole.ADMIN);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getAllowedActions()).isEmpty();
@@ -163,11 +165,11 @@ class OrderAndAuditServiceTest {
     @Test
     void orderServiceThrowsOnMissingOrderOrIllegalTransition() {
         when(customerOrderRepository.findWithItemsById(404L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> orderService.getOrderById(404L))
+        assertThatThrownBy(() -> orderService.getOrderById(404L, 1L, UserRole.ADMIN))
                 .isInstanceOf(EntityNotFoundException.class);
 
         when(customerOrderRepository.findByOrderNumber("ORD-MISSING")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> orderService.getOrderByOrderNumber("ORD-MISSING"))
+        assertThatThrownBy(() -> orderService.getOrderByOrderNumber("ORD-MISSING", 1L, UserRole.ADMIN))
                 .isInstanceOf(EntityNotFoundException.class);
 
         CustomerOrder delivered = CustomerOrder.builder()
@@ -176,8 +178,46 @@ class OrderAndAuditServiceTest {
                 .status(OrderStatus.DELIVERED)
                 .build();
         when(customerOrderRepository.findWithItemsById(3L)).thenReturn(Optional.of(delivered));
-        assertThatThrownBy(() -> orderService.applyAction(3L, OrderAction.CANCEL))
+        assertThatThrownBy(() -> orderService.applyAction(3L, OrderAction.CANCEL, 1L, UserRole.ADMIN))
                 .isInstanceOf(InvalidOrderStateTransitionException.class);
+    }
+
+    @Test
+    void customerOnlySeesOwnOrdersAndCustomerAllowedActions() {
+        CustomerOrder paidOrder = CustomerOrder.builder()
+                .id(5L)
+                .orderNumber("ORD-500")
+                .customerName("Andrei")
+                .customerEmail("andrei@example.com")
+                .shippingAddress("Bucuresti")
+                .status(OrderStatus.PAID)
+                .subtotal(Money.ofRon(new BigDecimal("100.00")))
+                .totalDiscount(Money.zeroRon())
+                .finalTotal(Money.ofRon(new BigDecimal("100.00")))
+                .build();
+        when(customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(paidOrder));
+
+        List<OrderDto> orders = orderService.getAllOrders(10L, UserRole.CUSTOMER);
+
+        assertThat(orders).hasSize(1);
+        assertThat(orders.getFirst().getAllowedActions()).containsExactly(OrderAction.CANCEL);
+    }
+
+    @Test
+    void customerIsDeniedAdminOnlyOrderActionsShipAndDeliver() {
+        assertThatThrownBy(() -> orderService.applyAction(1L, OrderAction.SHIP, 10L, UserRole.CUSTOMER))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> orderService.applyAction(1L, OrderAction.DELIVER, 10L, UserRole.CUSTOMER))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(customerOrderRepository);
+    }
+
+    @Test
+    void customerCannotAccessAnotherUsersOrder() {
+        when(customerOrderRepository.findWithItemsByIdAndUserId(1L, 20L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.getOrderById(1L, 20L, UserRole.CUSTOMER))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
