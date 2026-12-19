@@ -85,6 +85,22 @@ class SecurityConfigTest {
     }
 
     @Test
+    void openApiAndSwaggerEndpointsAreAccessibleAnonymously() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.openapi").exists())
+                .andExpect(jsonPath("$.paths['/api/mpai/shop/products']").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"));
+
+        mockMvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().is3xxRedirection());
+    }
+
+    @Test
     void protectedMvcEndpointsRedirectAnonymousUsersToLogin() throws Exception {
         mockMvc.perform(get("/cart").accept(MediaType.TEXT_HTML))
                 .andExpect(status().is3xxRedirection())

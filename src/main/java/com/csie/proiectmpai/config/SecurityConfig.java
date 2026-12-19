@@ -82,8 +82,11 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         return http
                 .authorizeHttpRequests(auth -> auth
-                        // Public MVC pages & static assets
-                        .requestMatchers("/", "/catalog", "/login", "/register", "/css/**", "/error").permitAll()
+                        // Public MVC pages, static assets & OpenAPI / Swagger UI
+                        .requestMatchers(
+                                "/", "/catalog", "/login", "/register", "/css/**", "/error",
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+                        ).permitAll()
                         // Admin-only MVC endpoints
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Authenticated user MVC routes (cart & orders)
