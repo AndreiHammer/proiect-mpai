@@ -5,12 +5,15 @@ import com.csie.proiectmpai.model.dto.CartSummaryDto;
 import com.csie.proiectmpai.model.dto.MoneyDto;
 import com.csie.proiectmpai.model.dto.PricingBreakdown;
 import com.csie.proiectmpai.model.dto.PricingContext;
+import com.csie.proiectmpai.model.dto.UserCartDto;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.CurrencyCode;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
+import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
@@ -33,6 +36,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -218,5 +224,109 @@ class CartServiceTest {
 
         cartService.clearCart(USER_ID);
         verify(cartItemRepository).deleteAllByUserId(USER_ID);
+    }
+
+    @Test
+    void getAllCustomerCartsLoadsActivePromotionsOnceAcrossMultipleNonEmptyCarts() {
+        User customer1 = User.builder()
+                .id(1L).username("alice").fullName("Alice").email("alice@example.com").role(UserRole.CUSTOMER).build();
+        User customer2 = User.builder()
+                .id(2L).username("bob").fullName("Bob").email("bob@example.com").role(UserRole.CUSTOMER).build();
+        User customer3 = User.builder()
+                .id(3L).username("charlie").fullName("Charlie").email("charlie@example.com").role(UserRole.CUSTOMER).build();
+
+        CartItem aliceItem = CartItem.builder().id(11L).user(customer1).product(cleanCode).quantity(2).build();
+        CartItem bobItem = CartItem.builder().id(12L).user(customer2).product(cleanCode).quantity(1).build();
+
+        List<Promotion> activePromotions = List.of(Promotion.builder()
+                .id(5L)
+                .name("10% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("10.00"))
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build());
+
+        when(userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER))
+                .thenReturn(List.of(customer1, customer2, customer3));
+        when(cartItemRepository.findAllByOrderByUserIdAscIdAsc())
+                .thenReturn(List.of(aliceItem, bobItem));
+        when(promotionService.getActivePromotionEntities()).thenReturn(activePromotions);
+        when(promotionService.calculatePricing(any(PricingContext.class), eq(activePromotions)))
+                .thenAnswer(inv -> {
+                    PricingContext ctx = inv.getArgument(0);
+                    return PricingBreakdown.builder()
+                            .subtotal(ctx.getSubtotal())
+                            .totalDiscount(Money.zeroRon())
+                            .finalTotal(ctx.getSubtotal())
+                            .build();
+                });
+
+        List<UserCartDto> carts = cartService.getAllCustomerCarts(null);
+
+        assertThat(carts).hasSize(3);
+        assertThat(carts.get(0).getCart().getTotalQuantity()).isEqualTo(2);
+        assertThat(carts.get(0).getCart().getFinalTotal().getAmount()).isEqualByComparingTo("200.00");
+        assertThat(carts.get(1).getCart().getTotalQuantity()).isEqualTo(1);
+        assertThat(carts.get(1).getCart().getFinalTotal().getAmount()).isEqualByComparingTo("100.00");
+        assertThat(carts.get(2).getCart().getTotalQuantity()).isZero();
+
+        verify(promotionService, times(1)).getActivePromotionEntities();
+        verify(promotionService, times(2)).calculatePricing(any(PricingContext.class), eq(activePromotions));
+        verify(promotionService, never()).calculatePricing(any(PricingContext.class));
+    }
+
+    @Test
+    void getAllCustomerCartsSkipsLoadingPromotionsWhenAllCartsAreEmpty() {
+        User customer1 = User.builder()
+                .id(1L).username("alice").fullName("Alice").email("alice@example.com").role(UserRole.CUSTOMER).build();
+        User customer2 = User.builder()
+                .id(2L).username("bob").fullName("Bob").email("bob@example.com").role(UserRole.CUSTOMER).build();
+
+        when(userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER))
+                .thenReturn(List.of(customer1, customer2));
+        when(cartItemRepository.findAllByOrderByUserIdAscIdAsc()).thenReturn(List.of());
+
+        List<UserCartDto> carts = cartService.getAllCustomerCarts(null);
+
+        assertThat(carts).hasSize(2);
+        assertThat(carts).allSatisfy(cart -> assertThat(cart.getCart().getTotalQuantity()).isZero());
+        verifyNoInteractions(promotionService);
+    }
+
+    @Test
+    void getCartSummaryWithPreloadedPromotionsUsesPreloadedOverloadWithoutDbQuery() {
+        CartItem item = CartItem.builder().id(10L).product(cleanCode).quantity(2).build();
+        List<Promotion> preloadedPromotions = List.of(Promotion.builder()
+                .id(5L)
+                .name("10% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("10.00"))
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build());
+
+        PricingBreakdown breakdown = PricingBreakdown.builder()
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
+                .totalDiscount(Money.ofRon(new BigDecimal("20.00")))
+                .finalTotal(Money.ofRon(new BigDecimal("180.00")))
+                .build();
+
+        when(cartItemRepository.findAllByUserIdOrderByIdAsc(USER_ID)).thenReturn(List.of(item));
+        when(promotionService.calculatePricing(any(PricingContext.class), eq(preloadedPromotions)))
+                .thenReturn(breakdown);
+
+        CartSummaryDto summary = cartService.getCartSummary(USER_ID, preloadedPromotions);
+
+        assertThat(summary.getTotalQuantity()).isEqualTo(2);
+        assertThat(summary.getTotalDiscount().getAmount()).isEqualByComparingTo("20.00");
+        assertThat(summary.getFinalTotal().getAmount()).isEqualByComparingTo("180.00");
+        verify(promotionService, times(1)).calculatePricing(any(PricingContext.class), eq(preloadedPromotions));
+        verify(promotionService, never()).calculatePricing(any(PricingContext.class));
+        verify(promotionService, never()).getActivePromotionEntities();
     }
 }

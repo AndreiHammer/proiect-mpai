@@ -13,4 +13,6 @@ public interface PromotionRepository extends JpaRepository<Promotion,Long>, JpaS
     List<Promotion> findAllByOrderByPriorityAsc();
 
     List<Promotion> findByActiveTrueOrderByPriorityAsc();
+
+    List<Promotion> findByActiveTrueOrderByPriorityAscIdAsc();
 }

@@ -2,6 +2,7 @@ package com.csie.proiectmpai.presentation.controller;
 
 import com.csie.proiectmpai.model.dto.CartSummaryDto;
 import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.form.CheckoutForm;
 import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.CheckoutFacade;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.util.List;
 
 @Controller
 @RequiredArgsConstructor
@@ -62,11 +65,12 @@ public class CartController {
     }
 
     private ModelAndView buildCartModelAndView(Long userId, CheckoutForm checkoutForm) {
-        final CartSummaryDto cart = cartService.getCartSummary(userId);
+        final List<Promotion> activePromotions = promotionService.getActivePromotionEntities();
+        final CartSummaryDto cart = cartService.getCartSummary(userId, activePromotions);
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_CART);
         modelAndView.addObject(Constants.MODEL_CART, cart);
         modelAndView.addObject(Constants.MODEL_CART_COUNT, cart.getTotalQuantity());
-        modelAndView.addObject(Constants.MODEL_ACTIVE_PROMOTIONS, promotionService.getActivePromotions());
+        modelAndView.addObject(Constants.MODEL_ACTIVE_PROMOTIONS, promotionService.toPromotionDtos(activePromotions));
         modelAndView.addObject(Constants.MODEL_CHECKOUT_FORM, checkoutForm);
         return modelAndView;
     }

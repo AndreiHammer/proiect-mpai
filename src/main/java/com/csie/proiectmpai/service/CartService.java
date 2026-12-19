@@ -3,6 +3,7 @@ package com.csie.proiectmpai.service;
 import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.model.entity.CartItem;
 import com.csie.proiectmpai.model.entity.Product;
+import com.csie.proiectmpai.model.entity.Promotion;
 import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.valueobject.Money;
@@ -40,6 +41,12 @@ public class CartService {
     }
 
     @Transactional(readOnly = true)
+    public CartSummaryDto getCartSummary(Long userId, List<Promotion> preloadedActivePromotions) {
+        final List<CartItem> cartItems = cartItemRepository.findAllByUserIdOrderByIdAsc(userId);
+        return buildCartSummaryFromItems(cartItems, preloadedActivePromotions);
+    }
+
+    @Transactional(readOnly = true)
     public List<UserCartDto> getAllCustomerCarts(Long filterUserId) {
         final List<User> customers = filterUserId != null
                 ? userRepository.findById(filterUserId)
@@ -56,6 +63,10 @@ public class CartService {
                 ? cartItemRepository.findAllByUserIdOrderByIdAsc(filterUserId)
                 : cartItemRepository.findAllByOrderByUserIdAscIdAsc();
 
+        final List<Promotion> activePromotions = allItems.isEmpty()
+                ? List.of()
+                : promotionService.getActivePromotionEntities();
+
         final Map<Long, List<CartItem>> itemsByUserId = allItems.stream()
                 .collect(Collectors.groupingBy(item -> item.getUser().getId()));
 
@@ -65,12 +76,20 @@ public class CartService {
                         .username(customer.getUsername())
                         .fullName(customer.getFullName())
                         .email(customer.getEmail())
-                        .cart(buildCartSummaryFromItems(itemsByUserId.getOrDefault(customer.getId(), List.of())))
+                        .cart(buildCartSummaryFromItems(
+                                itemsByUserId.getOrDefault(customer.getId(), List.of()),
+                                activePromotions))
                         .build())
                 .toList();
     }
 
     private CartSummaryDto buildCartSummaryFromItems(List<CartItem> cartItems) {
+        return buildCartSummaryFromItems(cartItems, null);
+    }
+
+    private CartSummaryDto buildCartSummaryFromItems(
+            List<CartItem> cartItems,
+            List<Promotion> preloadedActivePromotions) {
         if (cartItems.isEmpty()) {
             log.info("Cart summary requested: cart is empty");
             return buildEmptyCartSummary();
@@ -88,7 +107,9 @@ public class CartService {
         final Money subtotal = calculateSubtotal(pricingItems);
         final PricingContext context = buildPricingContext(pricingItems, subtotal);
 
-        final PricingBreakdown breakdown = promotionService.calculatePricing(context);
+        final PricingBreakdown breakdown = preloadedActivePromotions != null
+                ? promotionService.calculatePricing(context, preloadedActivePromotions)
+                : promotionService.calculatePricing(context);
         log.info("Cart summary built: {} line item(s), totalQty={}, subtotal={}, totalDiscount={}, finalTotal={}",
                 items.size(), totalQuantity, breakdown.getSubtotal(),
                 breakdown.getTotalDiscount(), breakdown.getFinalTotal());

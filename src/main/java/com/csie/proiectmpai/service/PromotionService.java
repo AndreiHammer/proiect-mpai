@@ -24,10 +24,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import static com.csie.proiectmpai.utils.ShopUtils.scaleMoney;
@@ -52,6 +54,23 @@ public class PromotionService {
 
         log.info("Fetched {} active promotions from DB", activePromotions.size());
         return activePromotions;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Promotion> getActivePromotionEntities() {
+        log.debug("Fetching active promotion entities");
+        final List<Promotion> activePromotions = promotionRepository.findByActiveTrueOrderByPriorityAscIdAsc();
+        log.debug("Fetched {} active promotion entities from DB", activePromotions.size());
+        return activePromotions;
+    }
+
+    public List<PromotionDto> toPromotionDtos(List<Promotion> promotions) {
+        if (promotions == null || promotions.isEmpty()) {
+            return List.of();
+        }
+        return promotions.stream()
+                .map(mpaiShopMapper::toPromotionDto)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -130,6 +149,18 @@ public class PromotionService {
 
     @Transactional(readOnly = true)
     public PricingBreakdown calculatePricing(PricingContext context) {
+        return calculatePricing(context, this::findEligiblePromotions);
+    }
+
+    @Transactional(readOnly = true)
+    public PricingBreakdown calculatePricing(PricingContext context, List<Promotion> preloadedActivePromotions) {
+        return calculatePricing(context, (categories, subtotal) ->
+                filterEligiblePromotions(preloadedActivePromotions, categories, subtotal));
+    }
+
+    private PricingBreakdown calculatePricing(
+            PricingContext context,
+            BiFunction<Set<ProductCategory>, Money, List<Promotion>> eligiblePromotionsResolver) {
         final CartPricing basePricing = new BaseCartPricing();
 
         if (isEmptyContext(context)) {
@@ -137,16 +168,14 @@ public class PromotionService {
         }
 
         final PricingBreakdown initialBreakdown = basePricing.calculate(context);
-
         final Set<ProductCategory> cartCategories = extractCartCategories(context);
-
-        final List<Promotion> eligiblePromotions = findEligiblePromotions(
+        final List<Promotion> eligiblePromotions = eligiblePromotionsResolver.apply(
                 cartCategories, initialBreakdown.getSubtotal());
 
         final PricingBreakdown finalBreakdown = applyPromotions(
                 context, basePricing, initialBreakdown, eligiblePromotions);
 
-        log.info("Pricing complete: subtotal={}, appliedDiscounts={}, totalDiscount={}, finalTotal={}",
+        log.debug("Pricing complete: subtotal={}, appliedDiscounts={}, totalDiscount={}, finalTotal={}",
                 finalBreakdown.getSubtotal(), finalBreakdown.getAppliedDiscounts().size(),
                 finalBreakdown.getTotalDiscount(), finalBreakdown.getFinalTotal());
 
@@ -181,6 +210,48 @@ public class PromotionService {
                 cartCategories, subtotal, eligiblePromotions.size());
 
         return eligiblePromotions;
+    }
+
+    private List<Promotion> filterEligiblePromotions(
+            List<Promotion> preloadedActivePromotions,
+            Set<ProductCategory> cartCategories,
+            Money subtotal) {
+        if (preloadedActivePromotions == null || preloadedActivePromotions.isEmpty()) {
+            return List.of();
+        }
+
+        return preloadedActivePromotions.stream()
+                .filter(promotion -> isPromotionEligible(promotion, cartCategories, subtotal))
+                .sorted(Comparator
+                        .comparing(Promotion::getPriority, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Promotion::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private boolean isPromotionEligible(
+            Promotion promotion,
+            Set<ProductCategory> cartCategories,
+            Money subtotal) {
+        if (promotion == null || !promotion.isActive()) {
+            return false;
+        }
+
+        final ProductCategory targetCategory = promotion.getTargetCategory();
+        if (targetCategory != null && (cartCategories == null || !cartCategories.contains(targetCategory))) {
+            return false;
+        }
+
+        final Money minOrder = promotion.getMinOrderAmount();
+        if (minOrder == null || minOrder.getAmount() == null) {
+            return true;
+        }
+
+        if (subtotal == null || subtotal.getAmount() == null) {
+            return false;
+        }
+
+        return Objects.equals(minOrder.getCurrencyCode(), subtotal.getCurrencyCode())
+                && minOrder.getAmount().compareTo(subtotal.getAmount()) <= 0;
     }
 
     private PricingBreakdown applyPromotions(

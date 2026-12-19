@@ -339,4 +339,130 @@ class PromotionDecoratorAndFactoryTest {
         assertThat(emptyResult.getFinalTotal()).isEqualTo(Money.zeroRon());
         verifyNoInteractions(promotionRepository);
     }
+
+    @Test
+    void getActivePromotionEntitiesDelegatesToSortedRepositoryQuery() {
+        when(promotionRepository.findByActiveTrueOrderByPriorityAscIdAsc())
+                .thenReturn(List.of(booksTwoPlusOne, electronics15Percent));
+
+        List<Promotion> result = promotionService.getActivePromotionEntities();
+
+        assertThat(result).containsExactly(booksTwoPlusOne, electronics15Percent);
+    }
+
+    @Test
+    void calculatePricingWithPreloadedPromotionsFiltersInMemoryWithoutQueryingDb() {
+        Promotion inactiveBooks = Promotion.builder()
+                .id(10L)
+                .name("Inactive 50% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("50.00"))
+                .priority(0)
+                .bundlePromotion(true)
+                .active(false)
+                .build();
+
+        Promotion eurThreshold = Promotion.builder()
+                .id(11L)
+                .name("EUR Threshold")
+                .type(PromotionType.THRESHOLD)
+                .discountAmount(Money.of(new BigDecimal("10.00"), CurrencyCode.EUR))
+                .minOrderAmount(Money.of(new BigDecimal("50.00"), CurrencyCode.EUR))
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        Promotion highMinThreshold = Promotion.builder()
+                .id(12L)
+                .name("High Minimum 1000 RON")
+                .type(PromotionType.THRESHOLD)
+                .discountAmount(Money.ofRon(new BigDecimal("100.00")))
+                .minOrderAmount(Money.ofRon(new BigDecimal("1000.00")))
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        Promotion tiePriorityLowerId = Promotion.builder()
+                .id(4L)
+                .name("10% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("10.00"))
+                .priority(2)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        Promotion tiePriorityHigherId = Promotion.builder()
+                .id(9L)
+                .name("5% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("5.00"))
+                .priority(2)
+                .bundlePromotion(true)
+                .active(true)
+                .build();
+
+        PricingContext context = PricingContext.builder()
+                .items(List.of(PricingLineItem.builder()
+                        .productId(1L)
+                        .category(ProductCategory.BOOKS)
+                        .unitPrice(Money.ofRon(new BigDecimal("200.00")))
+                        .quantity(2)
+                        .lineTotal(Money.ofRon(new BigDecimal("400.00")))
+                        .build()))
+                .subtotal(Money.ofRon(new BigDecimal("400.00")))
+                .build();
+
+        // Intentionally unsorted and containing ineligible promotions
+        List<Promotion> preloaded = List.of(
+                tiePriorityHigherId,
+                electronics15Percent, // category mismatch
+                highMinThreshold,     // subtotal 400 < 1000
+                eurThreshold,         // currency mismatch
+                inactiveBooks,        // inactive
+                threshold50Off,       // priority 3, min 300 -> eligible
+                tiePriorityLowerId    // priority 2, id 4 -> runs before id 9
+        );
+
+        PricingBreakdown breakdown = promotionService.calculatePricing(context, preloaded);
+
+        verifyNoInteractions(promotionRepository);
+        assertThat(breakdown.getAppliedDiscounts())
+                .extracting(AppliedDiscountDto::getPromotionName)
+                .containsExactly("10% Books", "5% Books", "50 RON reducere la coș >= 300 RON");
+        // 400 - 40 (10%) - 20 (5%) - 50 (threshold) = 290.00 RON
+        assertThat(breakdown.getTotalDiscount()).isEqualTo(Money.ofRon(new BigDecimal("110.00")));
+        assertThat(breakdown.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("290.00")));
+    }
+
+    @Test
+    void calculatePricingWithPreloadedPromotionsHandlesEmptyContextAndNullPromotions() {
+        PricingBreakdown nullContext = promotionService.calculatePricing(null, List.of(booksTwoPlusOne));
+        PricingBreakdown emptyContext = promotionService.calculatePricing(
+                PricingContext.builder().build(), List.of(booksTwoPlusOne));
+
+        PricingContext oneBook = PricingContext.builder()
+                .items(List.of(PricingLineItem.builder()
+                        .productId(1L)
+                        .category(ProductCategory.BOOKS)
+                        .unitPrice(Money.ofRon(new BigDecimal("100.00")))
+                        .quantity(1)
+                        .lineTotal(Money.ofRon(new BigDecimal("100.00")))
+                        .build()))
+                .subtotal(Money.ofRon(new BigDecimal("100.00")))
+                .build();
+
+        PricingBreakdown nullPromotions = promotionService.calculatePricing(oneBook, null);
+
+        assertThat(nullContext.getFinalTotal()).isEqualTo(Money.zeroRon());
+        assertThat(emptyContext.getFinalTotal()).isEqualTo(Money.zeroRon());
+        assertThat(nullPromotions.getTotalDiscount()).isEqualTo(Money.zeroRon());
+        assertThat(nullPromotions.getFinalTotal()).isEqualTo(Money.ofRon(new BigDecimal("100.00")));
+        verifyNoInteractions(promotionRepository);
+    }
 }
