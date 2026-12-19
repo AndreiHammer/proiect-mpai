@@ -1,11 +1,13 @@
 package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.audit.AuditAware;
+import com.csie.proiectmpai.model.dto.UserSummaryDto;
 import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.RegistrationForm;
 import com.csie.proiectmpai.repository.UserRepository;
 import com.csie.proiectmpai.exception.DuplicateResourceException;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +15,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -28,6 +35,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -167,5 +175,38 @@ class UserServiceAndAuthTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    void getAllCustomersPageableNormalizesPageableAndMapsSummaryDtos() {
+        User c1 = User.builder().id(10L).username("alice").fullName("Alice A").email("alice@example.com").build();
+        User c2 = User.builder().id(11L).username("bob").fullName("Bob B").email("bob@example.com").build();
+
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.DESC, "id"));
+        when(userRepository.findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(c1, c2), inv.getArgument(1), 2));
+
+        Page<UserSummaryDto> page = userService.getAllCustomers(oversizedAndSorted);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(page.getContent()).extracting(UserSummaryDto::getUsername)
+                .containsExactly("alice", "bob");
+    }
+
+    @Test
+    void getAllCustomersDropdownBoundsQueryToDropdownLimit() {
+        User c1 = User.builder().id(10L).username("alice").fullName("Alice A").email("alice@example.com").build();
+        when(userRepository.findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(c1), inv.getArgument(1), 1));
+
+        List<UserSummaryDto> customers = userService.getAllCustomers();
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue()).isEqualTo(PaginationUtils.dropdownLimit());
+        assertThat(customers).extracting(UserSummaryDto::getUsername).containsExactly("alice");
     }
 }

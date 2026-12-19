@@ -2,10 +2,11 @@ package com.csie.proiectmpai.repository;
 
 import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -21,5 +22,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
-    List<User> findAllByRoleOrderByFullNameAsc(UserRole role);
+    Page<User> findAllByRoleOrderByFullNameAsc(UserRole role, Pageable pageable);
 }

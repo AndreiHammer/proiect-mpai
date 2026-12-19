@@ -73,6 +73,31 @@
     <div th:if="${errorMessage != null}" class="alert alert-error" role="alert" th:text="${errorMessage}">Error</div>
 </div>
 
+<nav th:fragment="pagination(page, prevUrl, nextUrl)"
+     th:if="${page != null and page.totalPages > 1}"
+     class="pagination-bar"
+     aria-label="Pagination">
+    <span class="pagination-info"
+          th:text="${'Page ' + (page.page + 1) + ' of ' + page.totalPages + ' (' + page.totalElements + ' total)'}">
+        Page 1 of 1
+    </span>
+    <div class="pagination-controls">
+        <a th:if="${page.hasPrevious}"
+           th:href="${prevUrl}"
+           class="btn btn-secondary btn-sm">Previous</a>
+        <span th:unless="${page.hasPrevious}"
+              class="btn btn-secondary btn-sm pagination-disabled"
+              aria-disabled="true">Previous</span>
+
+        <a th:if="${page.hasNext}"
+           th:href="${nextUrl}"
+           class="btn btn-secondary btn-sm">Next</a>
+        <span th:unless="${page.hasNext}"
+              class="btn btn-secondary btn-sm pagination-disabled"
+              aria-disabled="true">Next</span>
+    </div>
+</nav>
+
 <footer th:fragment="footer" class="site-footer">
     <div class="container">
         <p>MPAI Shop — Configurable Promotions Store</p>

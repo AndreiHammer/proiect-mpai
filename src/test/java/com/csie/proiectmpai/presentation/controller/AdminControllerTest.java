@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -106,7 +107,8 @@ class AdminControllerTest {
                 .andExpect(model().attributeHasFieldErrors(
                         Constants.MODEL_PROMOTION_FORM, "discountPercentage", "discountPercentageValidForType"));
 
-        Promotion existing = promotionRepository.findAllByOrderByPriorityAsc().getFirst();
+        Promotion existing = promotionRepository.findAllByOrderByPriorityAsc(PageRequest.of(0, 20))
+                .getContent().getFirst();
         String originalName = existing.getName();
 
         mockMvc.perform(get("/admin/promotions/" + existing.getId() + "/edit"))
@@ -197,6 +199,83 @@ class AdminControllerTest {
 
         mockMvc.perform(get("/api/mpai/shop/admin/carts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void adminRestListEndpointsReturnPaginatedResponses() throws Exception {
+        mockMvc.perform(get("/api/mpai/shop/admin/products")
+                        .param("page", "0")
+                        .param("size", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(3)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(3))
+                .andExpect(jsonPath("$.totalElements").value(10))
+                .andExpect(jsonPath("$.totalPages").value(4));
+
+        mockMvc.perform(get("/api/mpai/shop/admin/promotions")
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.totalPages").value(3));
+
+        mockMvc.perform(get("/api/mpai/shop/admin/audit")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(1));
+
+        mockMvc.perform(get("/api/mpai/shop/admin/carts")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void adminMvcListPagesRenderPaginationControls() throws Exception {
+        mockMvc.perform(get("/admin/products")
+                        .param("page", "0")
+                        .param("size", "3"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(Constants.MODEL_PRODUCTS, hasSize(3)))
+                .andExpect(model().attributeExists(Constants.MODEL_PAGINATION))
+                .andExpect(content().string(containsString("Page 1 of 4")));
+
+        mockMvc.perform(get("/admin/promotions")
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(Constants.MODEL_PROMOTIONS, hasSize(2)))
+                .andExpect(model().attributeExists(Constants.MODEL_PAGINATION))
+                .andExpect(content().string(containsString("Page 1 of 3")));
+
+        mockMvc.perform(get("/admin/audit")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(Constants.MODEL_AUDIT_EVENTS, hasSize(1)))
+                .andExpect(model().attributeExists(Constants.MODEL_PAGINATION))
+                .andExpect(content().string(containsString("Page 1 of")));
+
+        mockMvc.perform(get("/admin/carts")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(Constants.MODEL_USER_CARTS, hasSize(1)))
+                .andExpect(model().attributeExists(Constants.MODEL_PAGINATION))
+                .andExpect(content().string(containsString("Page 1 of 2")));
     }
 }

@@ -27,6 +27,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -249,9 +254,9 @@ class CartServiceTest {
                 .active(true)
                 .build());
 
-        when(userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER))
-                .thenReturn(List.of(customer1, customer2, customer3));
-        when(cartItemRepository.findAllByOrderByUserIdAscIdAsc())
+        when(userRepository.findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(customer1, customer2, customer3), inv.getArgument(1), 3));
+        when(cartItemRepository.findAllByUserIdInOrderByUserIdAscIdAsc(List.of(1L, 2L, 3L)))
                 .thenReturn(List.of(aliceItem, bobItem));
         when(promotionService.getActivePromotionEntities()).thenReturn(activePromotions);
         when(promotionService.calculatePricing(any(PricingContext.class), eq(activePromotions)))
@@ -264,7 +269,7 @@ class CartServiceTest {
                             .build();
                 });
 
-        List<UserCartDto> carts = cartService.getAllCustomerCarts(null);
+        List<UserCartDto> carts = cartService.getAllCustomerCarts(null, PageRequest.of(0, 12)).getContent();
 
         assertThat(carts).hasSize(3);
         assertThat(carts.get(0).getCart().getTotalQuantity()).isEqualTo(2);
@@ -285,11 +290,11 @@ class CartServiceTest {
         User customer2 = User.builder()
                 .id(2L).username("bob").fullName("Bob").email("bob@example.com").role(UserRole.CUSTOMER).build();
 
-        when(userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER))
-                .thenReturn(List.of(customer1, customer2));
-        when(cartItemRepository.findAllByOrderByUserIdAscIdAsc()).thenReturn(List.of());
+        when(userRepository.findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(customer1, customer2), inv.getArgument(1), 2));
+        when(cartItemRepository.findAllByUserIdInOrderByUserIdAscIdAsc(List.of(1L, 2L))).thenReturn(List.of());
 
-        List<UserCartDto> carts = cartService.getAllCustomerCarts(null);
+        List<UserCartDto> carts = cartService.getAllCustomerCarts(null, PageRequest.of(0, 12)).getContent();
 
         assertThat(carts).hasSize(2);
         assertThat(carts).allSatisfy(cart -> assertThat(cart.getCart().getTotalQuantity()).isZero());
@@ -328,5 +333,80 @@ class CartServiceTest {
         verify(promotionService, times(1)).calculatePricing(any(PricingContext.class), eq(preloadedPromotions));
         verify(promotionService, never()).calculatePricing(any(PricingContext.class));
         verify(promotionService, never()).getActivePromotionEntities();
+    }
+
+    @Test
+    void getAllCustomerCartsPageableHydratesOnlyCurrentPageAndPreloadsPromotionsOnce() {
+        User customer1 = User.builder()
+                .id(1L).username("alice").fullName("Alice").email("alice@example.com").role(UserRole.CUSTOMER).build();
+        User customer2 = User.builder()
+                .id(2L).username("bob").fullName("Bob").email("bob@example.com").role(UserRole.CUSTOMER).build();
+
+        CartItem aliceItem = CartItem.builder().id(11L).user(customer1).product(cleanCode).quantity(2).build();
+        List<Promotion> activePromotions = List.of(Promotion.builder()
+                .id(5L)
+                .name("10% Books")
+                .type(PromotionType.PERCENTAGE)
+                .targetCategory(ProductCategory.BOOKS)
+                .discountPercentage(new BigDecimal("10.00"))
+                .priority(1)
+                .bundlePromotion(true)
+                .active(true)
+                .build());
+
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.DESC, "id"));
+        when(userRepository.findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(customer1, customer2), inv.getArgument(1), 2));
+        when(cartItemRepository.findAllByUserIdInOrderByUserIdAscIdAsc(List.of(1L, 2L)))
+                .thenReturn(List.of(aliceItem));
+        when(promotionService.getActivePromotionEntities()).thenReturn(activePromotions);
+        when(promotionService.calculatePricing(any(PricingContext.class), eq(activePromotions)))
+                .thenAnswer(inv -> {
+                    PricingContext ctx = inv.getArgument(0);
+                    return PricingBreakdown.builder()
+                            .subtotal(ctx.getSubtotal())
+                            .totalDiscount(Money.zeroRon())
+                            .finalTotal(ctx.getSubtotal())
+                            .build();
+                });
+
+        Page<UserCartDto> result = cartService.getAllCustomerCarts(null, oversizedAndSorted);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAllByRoleOrderByFullNameAsc(eq(UserRole.CUSTOMER), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+
+        verify(cartItemRepository, times(1)).findAllByUserIdInOrderByUserIdAscIdAsc(List.of(1L, 2L));
+        verify(promotionService, times(1)).getActivePromotionEntities();
+        verify(promotionService, times(1)).calculatePricing(any(PricingContext.class), eq(activePromotions));
+
+        assertThat(result.getContent()).hasSize(2);
+        assertThat(result.getContent().get(0).getCart().getTotalQuantity()).isEqualTo(2);
+        assertThat(result.getContent().get(1).getCart().getTotalQuantity()).isZero();
+    }
+
+    @Test
+    void getAllCustomerCartsPageableWithFilterUserIdHandlesPageBoundsAndMissingUser() {
+        User customer1 = User.builder()
+                .id(1L).username("alice").fullName("Alice").email("alice@example.com").role(UserRole.CUSTOMER).build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(customer1));
+        when(cartItemRepository.findAllByUserIdInOrderByUserIdAscIdAsc(List.of(1L))).thenReturn(List.of());
+
+        Page<UserCartDto> page0 = cartService.getAllCustomerCarts(1L, PageRequest.of(0, 12));
+        assertThat(page0.getContent()).hasSize(1);
+        assertThat(page0.getTotalElements()).isEqualTo(1L);
+
+        Page<UserCartDto> page1 = cartService.getAllCustomerCarts(1L, PageRequest.of(1, 12));
+        assertThat(page1.getContent()).isEmpty();
+        assertThat(page1.getTotalElements()).isEqualTo(1L);
+
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+        Page<UserCartDto> missing = cartService.getAllCustomerCarts(99L, PageRequest.of(0, 12));
+        assertThat(missing.getContent()).isEmpty();
+        assertThat(missing.getTotalElements()).isZero();
+
+        verify(cartItemRepository, times(1)).findAllByUserIdInOrderByUserIdAscIdAsc(any());
+        verifyNoInteractions(promotionService);
     }
 }

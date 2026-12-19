@@ -10,6 +10,11 @@ spring:
       ddl-auto: validate
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  data:
+    web:
+      pageable:
+        default-page-size: 12
+        max-page-size: 100
 
 app:
   demo:

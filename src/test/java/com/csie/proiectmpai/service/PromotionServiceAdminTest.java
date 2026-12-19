@@ -13,10 +13,17 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -166,5 +173,48 @@ class PromotionServiceAdminTest {
         when(promotionRepository.findById(404L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> promotionService.deletePromotion(404L))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void paginatedQueriesNormalizePageableAndMapPromotionDtos() {
+        Promotion active = Promotion.builder()
+                .id(1L)
+                .name("Active Promo")
+                .type(PromotionType.PERCENTAGE)
+                .discountPercentage(new BigDecimal("10.00"))
+                .priority(1)
+                .active(true)
+                .build();
+        Promotion inactive = Promotion.builder()
+                .id(2L)
+                .name("Inactive Promo")
+                .type(PromotionType.PERCENTAGE)
+                .discountPercentage(new BigDecimal("20.00"))
+                .priority(2)
+                .active(false)
+                .build();
+
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.DESC, "id"));
+        when(promotionRepository.findAllByOrderByPriorityAsc(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(active, inactive), inv.getArgument(0), 2));
+        when(promotionRepository.findByActiveTrueOrderByPriorityAscIdAsc(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(active), inv.getArgument(0), 1));
+
+        Page<PromotionDto> allPage = promotionService.getAllPromotions(oversizedAndSorted);
+        Page<PromotionDto> activePage = promotionService.getActivePromotions(oversizedAndSorted);
+
+        ArgumentCaptor<Pageable> allCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(promotionRepository).findAllByOrderByPriorityAsc(allCaptor.capture());
+        assertThat(allCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(allCaptor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(allPage.getContent()).extracting(PromotionDto::getName)
+                .containsExactly("Active Promo", "Inactive Promo");
+
+        ArgumentCaptor<Pageable> activeCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(promotionRepository).findByActiveTrueOrderByPriorityAscIdAsc(activeCaptor.capture());
+        assertThat(activeCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(activeCaptor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(activePage.getContent()).extracting(PromotionDto::getName)
+                .containsExactly("Active Promo");
     }
 }

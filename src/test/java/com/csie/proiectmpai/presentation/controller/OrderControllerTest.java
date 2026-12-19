@@ -222,7 +222,18 @@ class OrderControllerTest {
 
         mockMvc.perform(get("/api/mpai/shop/orders").with(user(andreiDetails)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))));
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(3))));
+
+        mockMvc.perform(get("/api/mpai/shop/orders")
+                        .with(user(andreiDetails))
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page", is(0)))
+                .andExpect(jsonPath("$.size", is(1)))
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(3)))
+                .andExpect(jsonPath("$.hasNext", is(true)));
 
         mockMvc.perform(get("/api/mpai/shop/orders/" + orderId).with(user(andreiDetails)))
                 .andExpect(status().isOk())
@@ -238,13 +249,13 @@ class OrderControllerTest {
 
         mockMvc.perform(get("/api/mpai/shop/orders/" + orderId + "/audit").with(user(adminDetails)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)));
+                .andExpect(jsonPath("$.content", hasSize(2)));
 
         mockMvc.perform(get("/api/mpai/shop/orders/audit")
                         .with(user(adminDetails))
                         .param("eventType", "ORDER_CREATED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].eventType", is("ORDER_CREATED")));
+                .andExpect(jsonPath("$.content[0].eventType", is("ORDER_CREATED")));
     }
 
     @Test
@@ -306,7 +317,7 @@ class OrderControllerTest {
 
         mockMvc.perform(get("/api/mpai/shop/orders/" + orderId + "/audit").with(user(adminDetails)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)));
+                .andExpect(jsonPath("$.content", hasSize(2)));
     }
 
     @Test
@@ -355,8 +366,8 @@ class OrderControllerTest {
                         .with(user(adminDetails))
                         .param("userId", mateiDetails.getUserId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].orderNumber", is("ORD-DEMO-0002")));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].orderNumber", is("ORD-DEMO-0002")));
 
         // Customer passing another user's userId still only sees their own orders
         mockMvc.perform(get("/orders")
@@ -365,5 +376,14 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("ORD-DEMO-0001")))
                 .andExpect(content().string(not(containsString("ORD-DEMO-0002"))));
+
+        mockMvc.perform(get("/orders")
+                        .with(user(andreiDetails))
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(Constants.MODEL_ORDERS, hasSize(1)))
+                .andExpect(model().attributeExists(Constants.MODEL_PAGINATION))
+                .andExpect(content().string(containsString("Page 1 of")));
     }
 }

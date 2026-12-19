@@ -62,6 +62,11 @@
                 </tbody>
             </table>
         </div>
+        <nav th:replace="~{fragments/layout :: pagination(
+                ${pagination},
+                @{/admin/audit(page=${pagination.page - 1},size=${pagination.size},eventType=${selectedEventType})},
+                @{/admin/audit(page=${pagination.page + 1},size=${pagination.size},eventType=${selectedEventType})}
+        )}"></nav>
     </section>
 </main>
 

@@ -11,10 +11,14 @@ import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
 import com.csie.proiectmpai.exception.DuplicateResourceException;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,40 +51,57 @@ public class CartService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserCartDto> getAllCustomerCarts(Long filterUserId) {
-        final List<User> customers = filterUserId != null
-                ? userRepository.findById(filterUserId)
-                .filter(user -> user.getRole() == UserRole.CUSTOMER)
-                .map(List::of)
-                .orElseGet(List::of)
-                : userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER);
+    public Page<UserCartDto> getAllCustomerCarts(Long filterUserId, Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<User> customerPage = loadCustomerPage(filterUserId, normalized);
 
-        if (customers.isEmpty()) {
-            return List.of();
+        if (customerPage.isEmpty()) {
+            return customerPage.map(customer -> toUserCartDto(customer, List.of(), List.of()));
         }
 
-        final List<CartItem> allItems = filterUserId != null
-                ? cartItemRepository.findAllByUserIdOrderByIdAsc(filterUserId)
-                : cartItemRepository.findAllByOrderByUserIdAscIdAsc();
-
-        final List<Promotion> activePromotions = allItems.isEmpty()
+        final List<Long> customerIds = customerPage.getContent().stream()
+                .map(User::getId)
+                .toList();
+        final List<CartItem> pageItems = cartItemRepository.findAllByUserIdInOrderByUserIdAscIdAsc(customerIds);
+        final List<Promotion> activePromotions = pageItems.isEmpty()
                 ? List.of()
                 : promotionService.getActivePromotionEntities();
 
-        final Map<Long, List<CartItem>> itemsByUserId = allItems.stream()
+        final Map<Long, List<CartItem>> itemsByUserId = pageItems.stream()
                 .collect(Collectors.groupingBy(item -> item.getUser().getId()));
 
-        return customers.stream()
-                .map(customer -> UserCartDto.builder()
-                        .userId(customer.getId())
-                        .username(customer.getUsername())
-                        .fullName(customer.getFullName())
-                        .email(customer.getEmail())
-                        .cart(buildCartSummaryFromItems(
-                                itemsByUserId.getOrDefault(customer.getId(), List.of()),
-                                activePromotions))
-                        .build())
-                .toList();
+        return customerPage.map(customer -> toUserCartDto(
+                customer,
+                itemsByUserId.getOrDefault(customer.getId(), List.of()),
+                activePromotions));
+    }
+
+    private Page<User> loadCustomerPage(Long filterUserId, Pageable normalized) {
+        if (filterUserId == null) {
+            return userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER, normalized);
+        }
+        final Optional<User> customer = userRepository.findById(filterUserId)
+                .filter(user -> user.getRole() == UserRole.CUSTOMER);
+        if (customer.isEmpty()) {
+            return Page.empty(normalized);
+        }
+        final List<User> content = normalized.getPageNumber() == 0
+                ? List.of(customer.get())
+                : List.of();
+        return new PageImpl<>(content, normalized, 1);
+    }
+
+    private UserCartDto toUserCartDto(
+            User customer,
+            List<CartItem> customerItems,
+            List<Promotion> activePromotions) {
+        return UserCartDto.builder()
+                .userId(customer.getId())
+                .username(customer.getUsername())
+                .fullName(customer.getFullName())
+                .email(customer.getEmail())
+                .cart(buildCartSummaryFromItems(customerItems, activePromotions))
+                .build();
     }
 
     private CartSummaryDto buildCartSummaryFromItems(List<CartItem> cartItems) {

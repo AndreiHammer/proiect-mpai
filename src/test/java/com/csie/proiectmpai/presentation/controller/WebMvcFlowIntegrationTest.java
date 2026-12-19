@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -171,7 +172,8 @@ class WebMvcFlowIntegrationTest {
                 .andExpect(redirectedUrl("/admin/promotions"))
                 .andExpect(flash().attributeExists(Constants.FLASH_SUCCESS));
 
-        Promotion created = promotionRepository.findAllByOrderByPriorityAsc().stream()
+        Promotion created = promotionRepository.findAllByOrderByPriorityAsc(PageRequest.of(0, 20))
+                .getContent().stream()
                 .filter(p -> "Admin 10% Home".equals(p.getName()))
                 .findFirst()
                 .orElseThrow();

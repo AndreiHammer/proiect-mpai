@@ -12,16 +12,23 @@ import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.service.observer.OrderEventPublisher;
 import com.csie.proiectmpai.service.state.OrderStateResolver;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -34,29 +41,41 @@ public class OrderService {
     private final ProductRepository productRepository;
 
     @Transactional(readOnly = true)
-    public List<OrderDto> getAllOrders(Long userId, UserRole role) {
-        return getAllOrders(userId, role, null);
+    public Page<OrderDto> getAllOrders(Long userId, UserRole role, Pageable pageable) {
+        return getAllOrders(userId, role, null, pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<OrderDto> getAllOrders(Long userId, UserRole role, Long filterUserId) {
-        final boolean isAdmin = role == UserRole.ADMIN;
-        final List<CustomerOrder> entities;
-        if (isAdmin) {
-            entities = filterUserId != null
-                    ? customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(filterUserId)
-                    : customerOrderRepository.findAllByOrderByCreatedAtDesc();
-        } else {
-            entities = customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(userId);
+    public Page<OrderDto> getAllOrders(Long userId, UserRole role, Long filterUserId, Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<Long> idPage = fetchOrderIdsPage(userId, role, filterUserId, normalized);
+
+        if (idPage.isEmpty()) {
+            return new PageImpl<>(List.of(), idPage.getPageable(), idPage.getTotalElements());
         }
 
-        final List<OrderDto> orders = entities.stream()
+        final Map<Long, CustomerOrder> ordersById = customerOrderRepository
+                .findWithItemsByIdIn(idPage.getContent()).stream()
+                .collect(Collectors.toMap(CustomerOrder::getId, Function.identity()));
+
+        final List<OrderDto> orders = idPage.getContent().stream()
+                .map(ordersById::get)
+                .filter(Objects::nonNull)
                 .map(order -> toOrderDto(order, role))
                 .toList();
 
-        log.debug("Fetched {} orders for userId={} (role={}, filterUserId={})",
-                orders.size(), userId, role, filterUserId);
-        return orders;
+        log.debug("Fetched page {} ({} of {} orders) for userId={} (role={}, filterUserId={})",
+                idPage.getNumber(), orders.size(), idPage.getTotalElements(), userId, role, filterUserId);
+        return new PageImpl<>(orders, idPage.getPageable(), idPage.getTotalElements());
+    }
+
+    private Page<Long> fetchOrderIdsPage(Long userId, UserRole role, Long filterUserId, Pageable normalized) {
+        if (role == UserRole.ADMIN) {
+            return filterUserId != null
+                    ? customerOrderRepository.findOrderIdsPageByUserId(filterUserId, normalized)
+                    : customerOrderRepository.findOrderIdsPage(normalized);
+        }
+        return customerOrderRepository.findOrderIdsPageByUserId(userId, normalized);
     }
 
     @Transactional(readOnly = true)

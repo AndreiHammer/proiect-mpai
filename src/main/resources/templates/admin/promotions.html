@@ -137,7 +137,7 @@
         </div>
 
         <div class="card">
-            <h2>Promotions (<span th:text="${#lists.size(promotions)}">0</span>)</h2>
+            <h2>Promotions (<span th:text="${pagination != null ? pagination.totalElements : #lists.size(promotions)}">0</span>)</h2>
             <div class="table-wrapper">
                 <table class="cart-table">
                     <thead>
@@ -195,6 +195,11 @@
                     </tbody>
                 </table>
             </div>
+            <nav th:replace="~{fragments/layout :: pagination(
+                    ${pagination},
+                    @{/admin/promotions(page=${pagination.page - 1},size=${pagination.size})},
+                    @{/admin/promotions(page=${pagination.page + 1},size=${pagination.size})}
+            )}"></nav>
         </div>
     </section>
 </main>

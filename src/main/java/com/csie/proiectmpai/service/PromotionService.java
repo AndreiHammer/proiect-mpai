@@ -15,9 +15,12 @@ import com.csie.proiectmpai.service.promotion.BaseCartPricing;
 import com.csie.proiectmpai.service.promotion.CartPricing;
 import com.csie.proiectmpai.service.promotion.factory.PromotionFactoryProvider;
 import com.csie.proiectmpai.utils.Constants;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -46,13 +49,19 @@ public class PromotionService {
 
     @Transactional(readOnly = true)
     public List<PromotionDto> getActivePromotions() {
-        log.info("Fetching active promotions");
-        final List<PromotionDto> activePromotions = promotionRepository
-                .findByActiveTrueOrderByPriorityAsc().stream()
-                .map(mpaiShopMapper::toPromotionDto)
-                .collect(Collectors.toList());
+        return toPromotionDtos(getActivePromotionEntities());
+    }
 
-        log.info("Fetched {} active promotions from DB", activePromotions.size());
+    @Transactional(readOnly = true)
+    public Page<PromotionDto> getActivePromotions(Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<PromotionDto> activePromotions = promotionRepository
+                .findByActiveTrueOrderByPriorityAscIdAsc(normalized)
+                .map(mpaiShopMapper::toPromotionDto);
+
+        log.debug("Fetched page {} ({} of {} active promotions)",
+                activePromotions.getNumber(), activePromotions.getNumberOfElements(),
+                activePromotions.getTotalElements());
         return activePromotions;
     }
 
@@ -74,14 +83,14 @@ public class PromotionService {
     }
 
     @Transactional(readOnly = true)
-    public List<PromotionDto> getAllPromotions() {
-        log.info("Fetching all promotions");
-        final List<PromotionDto> promotions = promotionRepository
-                .findAllByOrderByPriorityAsc().stream()
-                .map(mpaiShopMapper::toPromotionDto)
-                .collect(Collectors.toList());
+    public Page<PromotionDto> getAllPromotions(Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<PromotionDto> promotions = promotionRepository
+                .findAllByOrderByPriorityAsc(normalized)
+                .map(mpaiShopMapper::toPromotionDto);
 
-        log.info("Fetched {} promotions from DB", promotions.size());
+        log.debug("Fetched page {} ({} of {} promotions)",
+                promotions.getNumber(), promotions.getNumberOfElements(), promotions.getTotalElements());
         return promotions;
     }
 

@@ -2,20 +2,20 @@ package com.csie.proiectmpai.repository;
 
 import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-
-import java.util.List;
 
 @Repository
 public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
 
-    List<AuditEvent> findAllByOrderByCreatedAtDescIdDesc();
+    Page<AuditEvent> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
-    List<AuditEvent> findByOrderNumberOrderByCreatedAtDescIdDesc(String orderNumber);
+    Page<AuditEvent> findByOrderNumberOrderByCreatedAtDescIdDesc(String orderNumber, Pageable pageable);
 
-    List<AuditEvent> findByEventTypeOrderByCreatedAtDescIdDesc(AuditEventType eventType);
+    Page<AuditEvent> findByEventTypeOrderByCreatedAtDescIdDesc(AuditEventType eventType, Pageable pageable);
 
-    List<AuditEvent> findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
-            String orderNumber, AuditEventType eventType);
+    Page<AuditEvent> findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
+            String orderNumber, AuditEventType eventType, Pageable pageable);
 }

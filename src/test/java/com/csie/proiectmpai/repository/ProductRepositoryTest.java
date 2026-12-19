@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.math.BigDecimal;
@@ -58,7 +59,7 @@ class ProductRepositoryTest {
 
         productRepository.saveAllAndFlush(List.of(zeta, alpha, mid));
 
-        List<Product> products = productRepository.findAllByOrderByNameAsc();
+        List<Product> products = productRepository.findAllByOrderByNameAsc(PageRequest.of(0, 20)).getContent();
 
         assertThat(products)
                 .extracting(Product::getName)

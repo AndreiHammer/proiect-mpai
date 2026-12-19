@@ -103,6 +103,12 @@
             </div>
         </article>
     </section>
+
+    <nav th:replace="~{fragments/layout :: pagination(
+            ${pagination},
+            @{/admin/carts(page=${pagination.page - 1},size=${pagination.size},userId=${selectedUserId})},
+            @{/admin/carts(page=${pagination.page + 1},size=${pagination.size},userId=${selectedUserId})}
+    )}"></nav>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>

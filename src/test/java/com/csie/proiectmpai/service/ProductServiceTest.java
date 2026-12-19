@@ -13,10 +13,15 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -82,9 +87,10 @@ class ProductServiceTest {
 
     @Test
     void getAllProductsMapsAndPreservesOrder() {
-        when(productRepository.findAllByOrderByNameAsc()).thenReturn(List.of(cleanCode, headphones, outOfStockMouse));
+        when(productRepository.findAllByOrderByNameAsc(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(cleanCode, headphones, outOfStockMouse), inv.getArgument(0), 3));
 
-        List<ProductDto> result = productService.getAllProducts();
+        List<ProductDto> result = productService.getAllProducts(PageRequest.of(0, 12)).getContent();
 
         assertThat(result)
                 .extracting(ProductDto::getSku)
@@ -107,27 +113,27 @@ class ProductServiceTest {
 
     @Test
     void getFilteredProductCatalogHandlesNullAndEmptyFilters() {
-        Sort expectedSort = Sort.by(Sort.Direction.ASC, "name");
-        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort)))
-                .thenReturn(List.of(cleanCode, headphones, outOfStockMouse));
+        Pageable expectedPageable = PageRequest.of(0, 12, Sort.by(Sort.Direction.ASC, "name"));
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(cleanCode, headphones, outOfStockMouse), inv.getArgument(1), 3));
 
-        assertThat(productService.getFilteredProductCatalog(null))
+        assertThat(productService.getFilteredProductCatalog(null, PageRequest.of(0, 12)).getContent())
                 .extracting(ProductDto::getSku)
                 .containsExactly("BOOK-001", "ELEC-001", "ACC-002");
-        assertThat(productService.getFilteredProductCatalog(new CatalogFilterForm()))
+        assertThat(productService.getFilteredProductCatalog(new CatalogFilterForm(), PageRequest.of(0, 12)).getContent())
                 .extracting(ProductDto::getSku)
                 .containsExactly("BOOK-001", "ELEC-001", "ACC-002");
 
         verify(productRepository, times(2))
-                .findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort));
-        verify(productRepository, never()).findAllByOrderByNameAsc();
+                .findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable));
+        verify(productRepository, never()).findAllByOrderByNameAsc(any(Pageable.class));
     }
 
     @Test
     void getFilteredProductCatalogDelegatesToRepositoryWithSpecificationAndNameSort() {
-        Sort expectedSort = Sort.by(Sort.Direction.ASC, "name");
-        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort)))
-                .thenReturn(List.of(cleanCode));
+        Pageable expectedPageable = PageRequest.of(0, 12, Sort.by(Sort.Direction.ASC, "name"));
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(cleanCode), inv.getArgument(1), 1));
 
         CatalogFilterForm filter = CatalogFilterForm.builder()
                 .category(ProductCategory.BOOKS)
@@ -137,13 +143,13 @@ class ProductServiceTest {
                 .inStock(true)
                 .build();
 
-        List<ProductDto> result = productService.getFilteredProductCatalog(filter);
+        List<ProductDto> result = productService.getFilteredProductCatalog(filter, PageRequest.of(0, 12)).getContent();
 
         assertThat(result)
                 .extracting(ProductDto::getSku)
                 .containsExactly("BOOK-001");
-        verify(productRepository).findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedSort));
-        verify(productRepository, never()).findAllByOrderByNameAsc();
+        verify(productRepository).findAll(ArgumentMatchers.<Specification<Product>>any(), eq(expectedPageable));
+        verify(productRepository, never()).findAllByOrderByNameAsc(any(Pageable.class));
     }
 
     @Test
@@ -251,5 +257,42 @@ class ProductServiceTest {
         when(productRepository.findById(404L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> productService.deleteProduct(404L))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void getAllProductsPageableNormalizesPageableAndMapsResults() {
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.DESC, "id"));
+        when(productRepository.findAllByOrderByNameAsc(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(headphones), inv.getArgument(0), 1));
+
+        Page<ProductDto> page = productService.getAllProducts(oversizedAndSorted);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findAllByOrderByNameAsc(pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(page.getContent()).extracting(ProductDto::getSku).containsExactly("ELEC-001");
+        assertThat(page.getTotalElements()).isEqualTo(1L);
+    }
+
+    @Test
+    void getFilteredProductCatalogPageableAppliesNameSortAndMapsResults() {
+        CatalogFilterForm filter = CatalogFilterForm.builder()
+                .category(ProductCategory.ELECTRONICS)
+                .build();
+        when(productRepository.findAll(ArgumentMatchers.<Specification<Product>>any(), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(headphones), inv.getArgument(1), 1));
+
+        Page<ProductDto> page = productService.getFilteredProductCatalog(
+                filter, PageRequest.of(0, 12, Sort.by(Sort.Direction.DESC, "price")));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findAll(ArgumentMatchers.<Specification<Product>>any(), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(12);
+        assertThat(pageableCaptor.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Direction.ASC, "name"));
+        assertThat(page.getContent()).extracting(ProductDto::getSku).containsExactly("ELEC-001");
     }
 }

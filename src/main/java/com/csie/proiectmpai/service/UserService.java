@@ -6,9 +6,12 @@ import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.RegistrationForm;
 import com.csie.proiectmpai.repository.UserRepository;
 import com.csie.proiectmpai.exception.DuplicateResourceException;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,13 +62,22 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserSummaryDto> getAllCustomers() {
-        return userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER).stream()
-                .map(user -> UserSummaryDto.builder()
-                        .id(user.getId())
-                        .username(user.getUsername())
-                        .fullName(user.getFullName())
-                        .email(user.getEmail())
-                        .build())
-                .toList();
+        return getAllCustomers(PaginationUtils.dropdownLimit()).getContent();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserSummaryDto> getAllCustomers(Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        return userRepository.findAllByRoleOrderByFullNameAsc(UserRole.CUSTOMER, normalized)
+                .map(this::toUserSummaryDto);
+    }
+
+    private UserSummaryDto toUserSummaryDto(User user) {
+        return UserSummaryDto.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .build();
     }
 }

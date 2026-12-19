@@ -93,7 +93,9 @@
     <section class="results-bar">
         <p class="results-count">
             Showing <strong th:text="${#lists.size(page.products)}">0</strong>
-            <span th:text="${#lists.size(page.products) == 1 ? 'product' : 'products'}">products</span>
+            <span th:if="${page.productPage != null and page.productPage.totalPages > 1}"
+                  th:text="${' of ' + page.productPage.totalElements}"> of 0</span>
+            <span th:text="${(page.productPage != null and page.productPage.totalPages > 1 ? page.productPage.totalElements : #lists.size(page.products)) == 1 ? 'product' : 'products'}">products</span>
             <span th:if="${page.hasActiveFilter}" class="filter-indicator">(filtered)</span>
         </p>
     </section>
@@ -147,6 +149,12 @@
             </form>
         </article>
     </section>
+
+    <nav th:replace="~{fragments/layout :: pagination(
+            ${page.productPage},
+            @{/catalog(page=${page.productPage.page - 1},size=${page.productPage.size},category=${filter.category},keyword=${filter.keyword},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},inStock=${filter.inStock ? true : null})},
+            @{/catalog(page=${page.productPage.page + 1},size=${page.productPage.size},category=${filter.category},keyword=${filter.keyword},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},inStock=${filter.inStock ? true : null})}
+    )}"></nav>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>

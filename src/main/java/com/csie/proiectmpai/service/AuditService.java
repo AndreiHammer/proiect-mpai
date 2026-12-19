@@ -3,12 +3,13 @@ package com.csie.proiectmpai.service;
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.repository.AuditEventRepository;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 @Slf4j
@@ -18,51 +19,47 @@ public class AuditService {
     private final MpaiShopMapper mpaiShopMapper;
 
     @Transactional(readOnly = true)
-    public List<AuditEventDto> getAllEvents() {
-        log.debug("Fetching all audit events");
-        final List<AuditEventDto> events = auditEventRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
-                .map(mpaiShopMapper::toAuditEventDto)
-                .toList();
-        log.debug("Fetched {} audit events", events.size());
+    public Page<AuditEventDto> getAllEvents(Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<AuditEventDto> events = auditEventRepository
+                .findAllByOrderByCreatedAtDescIdDesc(normalized)
+                .map(mpaiShopMapper::toAuditEventDto);
+        log.debug("Fetched page {} ({} of {} audit events)",
+                events.getNumber(), events.getNumberOfElements(), events.getTotalElements());
         return events;
     }
 
     @Transactional(readOnly = true)
-    public List<AuditEventDto> getEventsForOrder(String orderNumber) {
-        log.debug("Fetching audit events for order {}", orderNumber);
-        final List<AuditEventDto> events = auditEventRepository
-                .findByOrderNumberOrderByCreatedAtDescIdDesc(orderNumber).stream()
-                .map(mpaiShopMapper::toAuditEventDto)
-                .toList();
-        if (events.isEmpty()) {
-            log.info("No audit events found for order {}", orderNumber);
-        } else {
-            log.debug("Fetched {} audit events for order {}", events.size(), orderNumber);
-        }
+    public Page<AuditEventDto> getEventsForOrder(String orderNumber, Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<AuditEventDto> events = auditEventRepository
+                .findByOrderNumberOrderByCreatedAtDescIdDesc(orderNumber, normalized)
+                .map(mpaiShopMapper::toAuditEventDto);
+        log.debug("Fetched page {} ({} of {} audit events) for order {}",
+                events.getNumber(), events.getNumberOfElements(), events.getTotalElements(), orderNumber);
         return events;
     }
 
     @Transactional(readOnly = true)
-    public List<AuditEventDto> getEventsByType(AuditEventType eventType) {
+    public Page<AuditEventDto> getEventsByType(AuditEventType eventType, Pageable pageable) {
         if (eventType == null) {
-            return getAllEvents();
+            return getAllEvents(pageable);
         }
-        log.debug("Fetching audit events of type {}", eventType);
-        final List<AuditEventDto> events = auditEventRepository
-                .findByEventTypeOrderByCreatedAtDescIdDesc(eventType).stream()
-                .map(mpaiShopMapper::toAuditEventDto)
-                .toList();
-        log.debug("Fetched {} audit events of type {}", events.size(), eventType);
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<AuditEventDto> events = auditEventRepository
+                .findByEventTypeOrderByCreatedAtDescIdDesc(eventType, normalized)
+                .map(mpaiShopMapper::toAuditEventDto);
+        log.debug("Fetched page {} ({} of {} audit events) of type {}",
+                events.getNumber(), events.getNumberOfElements(), events.getTotalElements(), eventType);
         return events;
     }
 
     @Transactional(readOnly = true)
-    public List<AuditEventDto> getCustomerEventsForOrder(String orderNumber) {
+    public Page<AuditEventDto> getCustomerEventsForOrder(String orderNumber, Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
         return auditEventRepository
                 .findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
-                        orderNumber, AuditEventType.LOW_STOCK_ALERT)
-                .stream()
-                .map(mpaiShopMapper::toAuditEventDto)
-                .toList();
+                        orderNumber, AuditEventType.LOW_STOCK_ALERT, normalized)
+                .map(mpaiShopMapper::toAuditEventDto);
     }
 }

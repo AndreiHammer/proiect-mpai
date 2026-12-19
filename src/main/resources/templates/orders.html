@@ -95,6 +95,11 @@
                 </tbody>
             </table>
         </div>
+        <nav th:replace="~{fragments/layout :: pagination(
+                ${pagination},
+                @{/orders(page=${pagination.page - 1},size=${pagination.size},userId=${selectedUserId})},
+                @{/orders(page=${pagination.page + 1},size=${pagination.size},userId=${selectedUserId})}
+        )}"></nav>
     </section>
 </main>
 

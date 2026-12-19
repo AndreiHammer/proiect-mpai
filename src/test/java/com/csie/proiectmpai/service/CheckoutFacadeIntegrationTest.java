@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -126,7 +127,8 @@ class CheckoutFacadeIntegrationTest {
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(12);
         assertThat(productRepository.findById(headphones.getId()).orElseThrow().getStockQuantity()).isEqualTo(7);
 
-        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber());
+        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber(), PageRequest.of(0, 50))
+                .getContent();
         assertThat(events).extracting(AuditEventDto::getEventType)
                 .containsExactly(AuditEventType.ORDER_CREATED);
     }
@@ -143,7 +145,8 @@ class CheckoutFacadeIntegrationTest {
 
         assertThat(productRepository.findById(ssd.getId()).orElseThrow().getStockQuantity()).isEqualTo(3);
 
-        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber());
+        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber(), PageRequest.of(0, 50))
+                .getContent();
         assertThat(events).extracting(AuditEventDto::getEventType)
                 .containsExactlyInAnyOrder(AuditEventType.ORDER_CREATED, AuditEventType.LOW_STOCK_ALERT);
     }
@@ -195,7 +198,8 @@ class CheckoutFacadeIntegrationTest {
         assertThat(cartItemRepository.findAll()).isEmpty();
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(13);
 
-        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber());
+        List<AuditEventDto> events = auditService.getEventsForOrder(created.getOrderNumber(), PageRequest.of(0, 50))
+                .getContent();
         assertThat(events).extracting(AuditEventDto::getEventType)
                 .containsExactlyInAnyOrder(AuditEventType.ORDER_CREATED, AuditEventType.ORDER_STATUS_CHANGED);
     }
@@ -319,7 +323,8 @@ class CheckoutFacadeIntegrationTest {
         assertThat(reloaded.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(15);
 
-        long cancelEvents = auditService.getEventsForOrder(created.getOrderNumber()).stream()
+        long cancelEvents = auditService.getEventsForOrder(created.getOrderNumber(), PageRequest.of(0, 50))
+                .getContent().stream()
                 .filter(e -> e.getEventType() == AuditEventType.ORDER_CANCELLED)
                 .count();
         assertThat(cancelEvents).isEqualTo(1);
@@ -404,7 +409,8 @@ class CheckoutFacadeIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(auditService.getEventsForOrder(rolledBackOrderNumber)).isEmpty();
+        assertThat(auditService.getEventsForOrder(rolledBackOrderNumber, PageRequest.of(0, 50)).getContent())
+                .isEmpty();
     }
 
     private static final class NoError extends Throwable {

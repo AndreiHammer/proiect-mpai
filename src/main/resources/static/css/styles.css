@@ -963,3 +963,30 @@ body {
     flex-wrap: wrap;
     font-size: 0.95rem;
 }
+
+.pagination-bar {
+    margin-top: 1.25rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.pagination-info {
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.pagination-controls {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.pagination-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}

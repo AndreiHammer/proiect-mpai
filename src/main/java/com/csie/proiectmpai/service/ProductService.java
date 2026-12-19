@@ -8,10 +8,13 @@ import com.csie.proiectmpai.model.specification.*;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.utils.Constants;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -31,12 +34,13 @@ public class ProductService {
     private final MpaiShopMapper mpaiShopMapper;
 
     @Transactional(readOnly = true)
-    public List<ProductDto> getAllProducts() {
-        log.info("Fetching all products from catalog");
-        final List<ProductDto> products = productRepository.findAllByOrderByNameAsc().stream()
-                .map(mpaiShopMapper::toProductDto)
-                .toList();
-        log.info("Fetched {} product(s) from catalog", products.size());
+    public Page<ProductDto> getAllProducts(Pageable pageable) {
+        final Pageable normalized = PaginationUtils.unsorted(pageable);
+        final Page<ProductDto> products = productRepository
+                .findAllByOrderByNameAsc(normalized)
+                .map(mpaiShopMapper::toProductDto);
+        log.debug("Fetched page {} ({} of {} product(s)) from catalog",
+                products.getNumber(), products.getNumberOfElements(), products.getTotalElements());
         return products;
     }
 
@@ -49,16 +53,18 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductDto> getFilteredProductCatalog(CatalogFilterForm filter) {
+    public Page<ProductDto> getFilteredProductCatalog(CatalogFilterForm filter, Pageable pageable) {
         final Specification<Product> finalSpec = applySpecificationRules(filter);
+        final Pageable sortedPageable = PaginationUtils.withSort(
+                pageable, Sort.by(Sort.Direction.ASC, Constants.PRODUCT_FIELD_NAME));
 
-        final List<ProductDto> filteredProducts = productRepository
-                .findAll(finalSpec, Sort.by(Sort.Direction.ASC, Constants.PRODUCT_FIELD_NAME))
-                .stream()
-                .map(mpaiShopMapper::toProductDto)
-                .toList();
+        final Page<ProductDto> filteredProducts = productRepository
+                .findAll(finalSpec, sortedPageable)
+                .map(mpaiShopMapper::toProductDto);
 
-        log.info("Catalog filtering returned {} product(s)", filteredProducts.size());
+        log.debug("Catalog filtering returned page {} ({} of {} product(s))",
+                filteredProducts.getNumber(), filteredProducts.getNumberOfElements(),
+                filteredProducts.getTotalElements());
         return filteredProducts;
     }
 

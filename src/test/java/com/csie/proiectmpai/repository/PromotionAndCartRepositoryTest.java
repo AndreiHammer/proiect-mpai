@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -91,11 +92,11 @@ class PromotionAndCartRepositoryTest {
 
         promotionRepository.saveAllAndFlush(List.of(p3, p1Inactive, p2));
 
-        assertThat(promotionRepository.findAllByOrderByPriorityAsc())
+        assertThat(promotionRepository.findAllByOrderByPriorityAsc(PageRequest.of(0, 20)).getContent())
                 .extracting(Promotion::getName)
                 .containsExactly("P1 Inactive", "P2", "P3");
 
-        assertThat(promotionRepository.findByActiveTrueOrderByPriorityAsc())
+        assertThat(promotionRepository.findByActiveTrueOrderByPriorityAscIdAsc())
                 .extracting(Promotion::getName)
                 .containsExactly("P2", "P3");
 
@@ -229,7 +230,8 @@ class PromotionAndCartRepositoryTest {
 
         List<AuditEvent> customerEvents = auditEventRepository
                 .findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
-                        "ORD-TEST-1", AuditEventType.LOW_STOCK_ALERT);
+                        "ORD-TEST-1", AuditEventType.LOW_STOCK_ALERT, PageRequest.of(0, 20))
+                .getContent();
 
         assertThat(customerEvents)
                 .extracting(AuditEvent::getEventType)

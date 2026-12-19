@@ -1,6 +1,7 @@
 package com.csie.proiectmpai.presentation.rest;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
+import com.csie.proiectmpai.model.dto.PageResponseDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.dto.PromotionDto;
 import com.csie.proiectmpai.model.dto.UserCartDto;
@@ -11,8 +12,11 @@ import com.csie.proiectmpai.service.AuditService;
 import com.csie.proiectmpai.service.CartService;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,8 +43,9 @@ public class AdminRestController {
     private final CartService cartService;
 
     @GetMapping("/products")
-    public ResponseEntity<List<ProductDto>> getAllProducts() {
-        return ResponseEntity.ok(productService.getAllProducts());
+    public ResponseEntity<PageResponseDto<ProductDto>> getAllProducts(
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return ResponseEntity.ok(PageResponseDto.from(productService.getAllProducts(pageable)));
     }
 
     @GetMapping("/products/{productId}")
@@ -66,8 +71,9 @@ public class AdminRestController {
     }
 
     @GetMapping("/promotions")
-    public ResponseEntity<List<PromotionDto>> getAllPromotions() {
-        return ResponseEntity.ok(promotionService.getAllPromotions());
+    public ResponseEntity<PageResponseDto<PromotionDto>> getAllPromotions(
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return ResponseEntity.ok(PageResponseDto.from(promotionService.getAllPromotions(pageable)));
     }
 
     @GetMapping("/promotions/{promotionId}")
@@ -98,14 +104,16 @@ public class AdminRestController {
     }
 
     @GetMapping("/audit")
-    public ResponseEntity<List<AuditEventDto>> getAuditEvents(
-            @RequestParam(required = false) AuditEventType eventType) {
-        return ResponseEntity.ok(auditService.getEventsByType(eventType));
+    public ResponseEntity<PageResponseDto<AuditEventDto>> getAuditEvents(
+            @RequestParam(required = false) AuditEventType eventType,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return ResponseEntity.ok(PageResponseDto.from(auditService.getEventsByType(eventType, pageable)));
     }
 
     @GetMapping("/carts")
-    public ResponseEntity<List<UserCartDto>> getCustomerCarts(
-            @RequestParam(required = false) Long userId) {
-        return ResponseEntity.ok(cartService.getAllCustomerCarts(userId));
+    public ResponseEntity<PageResponseDto<UserCartDto>> getCustomerCarts(
+            @RequestParam(required = false) Long userId,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return ResponseEntity.ok(PageResponseDto.from(cartService.getAllCustomerCarts(userId, pageable)));
     }
 }

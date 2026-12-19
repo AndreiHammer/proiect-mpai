@@ -2,17 +2,19 @@ package com.csie.proiectmpai.presentation.rest;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.dto.PageResponseDto;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.service.AuditService;
 import com.csie.proiectmpai.service.CustomUserDetails;
 import com.csie.proiectmpai.service.OrderService;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/mpai/shop")
@@ -22,11 +24,13 @@ public class OrderRestController {
     private final AuditService auditService;
 
     @GetMapping("/orders")
-    public ResponseEntity<List<OrderDto>> getAllOrders(
+    public ResponseEntity<PageResponseDto<OrderDto>> getAllOrders(
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            @RequestParam(required = false) Long userId
+            @RequestParam(required = false) Long userId,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable
     ) {
-        return ResponseEntity.ok(orderService.getAllOrders(currentUser.getUserId(), currentUser.getRole(), userId));
+        return ResponseEntity.ok(PageResponseDto.from(
+                orderService.getAllOrders(currentUser.getUserId(), currentUser.getRole(), userId, pageable)));
     }
 
     @GetMapping("/orders/{orderId}")
@@ -52,23 +56,29 @@ public class OrderRestController {
     }
 
     @GetMapping("/orders/{orderId}/audit")
-    public ResponseEntity<List<AuditEventDto>> getOrderAuditEvents(
+    public ResponseEntity<PageResponseDto<AuditEventDto>> getOrderAuditEvents(
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            @PathVariable Long orderId) {
+            @PathVariable Long orderId,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
         final OrderDto order = orderService.getOrderById(orderId, currentUser.getUserId(), currentUser.getRole());
-        return ResponseEntity.ok(auditService.getEventsForOrder(order.getOrderNumber()));
+        return ResponseEntity.ok(PageResponseDto.from(
+                auditService.getEventsForOrder(order.getOrderNumber(), pageable)));
     }
 
     @GetMapping("/orders/customer/{orderId}/audit")
-    public ResponseEntity<List<AuditEventDto>> getCustomerOrderAuditEvents(
+    public ResponseEntity<PageResponseDto<AuditEventDto>> getCustomerOrderAuditEvents(
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            @PathVariable Long orderId) {
+            @PathVariable Long orderId,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
         final OrderDto order = orderService.getOrderById(orderId, currentUser.getUserId(), currentUser.getRole());
-        return ResponseEntity.ok(auditService.getCustomerEventsForOrder(order.getOrderNumber()));
+        return ResponseEntity.ok(PageResponseDto.from(
+                auditService.getCustomerEventsForOrder(order.getOrderNumber(), pageable)));
     }
 
     @GetMapping("/orders/audit")
-    public ResponseEntity<List<AuditEventDto>> getAuditEvents(@RequestParam(required = false) AuditEventType eventType) {
-        return ResponseEntity.ok(auditService.getEventsByType(eventType));
+    public ResponseEntity<PageResponseDto<AuditEventDto>> getAuditEvents(
+            @RequestParam(required = false) AuditEventType eventType,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return ResponseEntity.ok(PageResponseDto.from(auditService.getEventsByType(eventType, pageable)));
     }
 }

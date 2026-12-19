@@ -1,7 +1,10 @@
 package com.csie.proiectmpai.presentation.controller;
 
+import com.csie.proiectmpai.model.dto.AuditEventDto;
+import com.csie.proiectmpai.model.dto.PageResponseDto;
 import com.csie.proiectmpai.model.dto.ProductDto;
 import com.csie.proiectmpai.model.dto.PromotionDto;
+import com.csie.proiectmpai.model.dto.UserCartDto;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.ProductCategory;
 import com.csie.proiectmpai.model.enumtype.PromotionType;
@@ -15,9 +18,12 @@ import com.csie.proiectmpai.service.PromotionService;
 import com.csie.proiectmpai.service.UserService;
 import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.utils.Constants;
+import com.csie.proiectmpai.utils.PaginationUtils;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,15 +53,16 @@ public class AdminController {
     }
 
     @GetMapping("/products")
-    public ModelAndView showProducts() {
-        return buildProductsView(new ProductForm());
+    public ModelAndView showProducts(
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return buildProductsView(new ProductForm(), pageable);
     }
 
     @GetMapping("/products/{productId}/edit")
     public ModelAndView editProduct(@PathVariable Long productId, RedirectAttributes redirectAttributes) {
         try {
             final ProductDto product = productService.getProductById(productId);
-            return buildProductsView(mpaiShopMapper.toProductForm(product));
+            return buildProductsView(mpaiShopMapper.toProductForm(product), PaginationUtils.unsorted(null));
         } catch (EntityNotFoundException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
             return new ModelAndView("redirect:/admin/products");
@@ -67,7 +74,7 @@ public class AdminController {
                                     BindingResult bindingResult,
                                     RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
-            return buildProductsView(productForm);
+            return buildProductsView(productForm, PaginationUtils.unsorted(null));
         }
 
         try {
@@ -99,15 +106,16 @@ public class AdminController {
     }
 
     @GetMapping("/promotions")
-    public ModelAndView showPromotions() {
-        return buildPromotionsView(new PromotionForm());
+    public ModelAndView showPromotions(
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
+        return buildPromotionsView(new PromotionForm(), pageable);
     }
 
     @GetMapping("/promotions/{promotionId}/edit")
     public ModelAndView editPromotion(@PathVariable Long promotionId, RedirectAttributes redirectAttributes) {
         try {
             final PromotionDto promotion = promotionService.getPromotionById(promotionId);
-            return buildPromotionsView(mpaiShopMapper.toPromotionForm(promotion));
+            return buildPromotionsView(mpaiShopMapper.toPromotionForm(promotion), PaginationUtils.unsorted(null));
         } catch (EntityNotFoundException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
             return new ModelAndView("redirect:/admin/promotions");
@@ -120,7 +128,7 @@ public class AdminController {
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
-            return buildPromotionsView(promotionForm);
+            return buildPromotionsView(promotionForm, PaginationUtils.unsorted(null));
         }
 
         try {
@@ -166,34 +174,49 @@ public class AdminController {
     }
 
     @GetMapping("/audit")
-    public ModelAndView showAuditLog(@RequestParam(required = false) AuditEventType eventType) {
+    public ModelAndView showAuditLog(
+            @RequestParam(required = false) AuditEventType eventType,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ADMIN_AUDIT);
-        modelAndView.addObject(Constants.MODEL_AUDIT_EVENTS, auditService.getEventsByType(eventType));
+        final PageResponseDto<AuditEventDto> eventsPage = PageResponseDto.from(
+                auditService.getEventsByType(eventType, pageable));
+        modelAndView.addObject(Constants.MODEL_AUDIT_EVENTS, eventsPage.getContent());
+        modelAndView.addObject(Constants.MODEL_PAGINATION, eventsPage);
         modelAndView.addObject(Constants.MODEL_AUDIT_TYPES, AuditEventType.values());
         modelAndView.addObject(Constants.MODEL_SELECTED_EVENT_TYPE, eventType);
         return modelAndView;
     }
 
     @GetMapping("/carts")
-    public ModelAndView showCustomerCarts(@RequestParam(required = false) Long userId) {
+    public ModelAndView showCustomerCarts(
+            @RequestParam(required = false) Long userId,
+            @PageableDefault(size = PaginationUtils.DEFAULT_PAGE_SIZE) Pageable pageable) {
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ADMIN_CARTS);
-        modelAndView.addObject(Constants.MODEL_USER_CARTS, cartService.getAllCustomerCarts(userId));
+        final PageResponseDto<UserCartDto> cartsPage = PageResponseDto.from(
+                cartService.getAllCustomerCarts(userId, pageable));
+        modelAndView.addObject(Constants.MODEL_USER_CARTS, cartsPage.getContent());
+        modelAndView.addObject(Constants.MODEL_PAGINATION, cartsPage);
         modelAndView.addObject(Constants.MODEL_CUSTOMERS, userService.getAllCustomers());
         modelAndView.addObject(Constants.MODEL_SELECTED_USER_ID, userId);
         return modelAndView;
     }
 
-    private ModelAndView buildProductsView(ProductForm productForm) {
+    private ModelAndView buildProductsView(ProductForm productForm, Pageable pageable) {
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ADMIN_PRODUCTS);
-        modelAndView.addObject(Constants.MODEL_PRODUCTS, productService.getAllProducts());
+        final PageResponseDto<ProductDto> productsPage = PageResponseDto.from(productService.getAllProducts(pageable));
+        modelAndView.addObject(Constants.MODEL_PRODUCTS, productsPage.getContent());
+        modelAndView.addObject(Constants.MODEL_PAGINATION, productsPage);
         modelAndView.addObject(Constants.MODEL_PRODUCT_FORM, productForm);
         modelAndView.addObject(Constants.MODEL_CATEGORIES, ProductCategory.values());
         return modelAndView;
     }
 
-    private ModelAndView buildPromotionsView(PromotionForm promotionForm) {
+    private ModelAndView buildPromotionsView(PromotionForm promotionForm, Pageable pageable) {
         final ModelAndView modelAndView = new ModelAndView(Constants.VIEW_ADMIN_PROMOTIONS);
-        modelAndView.addObject(Constants.MODEL_PROMOTIONS, promotionService.getAllPromotions());
+        final PageResponseDto<PromotionDto> promotionsPage = PageResponseDto.from(
+                promotionService.getAllPromotions(pageable));
+        modelAndView.addObject(Constants.MODEL_PROMOTIONS, promotionsPage.getContent());
+        modelAndView.addObject(Constants.MODEL_PAGINATION, promotionsPage);
         modelAndView.addObject(Constants.MODEL_PROMOTION_FORM, promotionForm);
         modelAndView.addObject(Constants.MODEL_CATEGORIES, ProductCategory.values());
         modelAndView.addObject(Constants.MODEL_PROMOTION_TYPES, PromotionType.values());

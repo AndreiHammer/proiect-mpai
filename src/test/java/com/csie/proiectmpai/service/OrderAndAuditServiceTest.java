@@ -30,6 +30,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
@@ -39,7 +44,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -188,9 +195,11 @@ class OrderAndAuditServiceTest {
                 .totalDiscount(Money.zeroRon())
                 .finalTotal(Money.ofRon(new BigDecimal("100.00")))
                 .build();
-        when(customerOrderRepository.findAllByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(paidOrder));
+        when(customerOrderRepository.findOrderIdsPageByUserId(eq(10L), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(5L), inv.getArgument(1), 1));
+        when(customerOrderRepository.findWithItemsByIdIn(List.of(5L))).thenReturn(List.of(paidOrder));
 
-        List<OrderDto> orders = orderService.getAllOrders(10L, UserRole.CUSTOMER);
+        List<OrderDto> orders = orderService.getAllOrders(10L, UserRole.CUSTOMER, PageRequest.of(0, 12)).getContent();
 
         assertThat(orders).hasSize(1);
         assertThat(orders.getFirst().getAllowedActions()).containsExactly(OrderAction.CANCEL);
@@ -214,7 +223,7 @@ class OrderAndAuditServiceTest {
     }
 
     @Test
-    void auditServiceQueriesAllByOrderAndByTypeIncludingNullFallback() {
+    void auditServicePaginatedQueriesNormalizePageableAndMapResults() {
         AuditEvent e1 = AuditEvent.builder()
                 .id(1L)
                 .eventType(AuditEventType.ORDER_CREATED)
@@ -228,23 +237,88 @@ class OrderAndAuditServiceTest {
                 .message("Low stock")
                 .build();
 
-        when(auditEventRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(e2, e1));
-        when(auditEventRepository.findByOrderNumberOrderByCreatedAtDescIdDesc("ORD-100")).thenReturn(List.of(e2, e1));
-        when(auditEventRepository.findByEventTypeOrderByCreatedAtDescIdDesc(AuditEventType.LOW_STOCK_ALERT))
-                .thenReturn(List.of(e2));
-        when(auditEventRepository.findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc("ORD-100", AuditEventType.LOW_STOCK_ALERT))
-            .thenReturn(List.of(e1));
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.ASC, "id"));
 
-        List<AuditEventDto> all = auditService.getAllEvents();
-        assertThat(all).hasSize(2);
+        when(auditEventRepository.findAllByOrderByCreatedAtDescIdDesc(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(e2, e1), inv.getArgument(0), 2));
+        when(auditEventRepository.findByEventTypeOrderByCreatedAtDescIdDesc(
+                eq(AuditEventType.LOW_STOCK_ALERT), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(e2), inv.getArgument(1), 1));
+        when(auditEventRepository.findByOrderNumberOrderByCreatedAtDescIdDesc(eq("ORD-100"), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(e2, e1), inv.getArgument(1), 2));
+        when(auditEventRepository.findByOrderNumberAndEventTypeNotOrderByCreatedAtDescIdDesc(
+                eq("ORD-100"), eq(AuditEventType.LOW_STOCK_ALERT), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(e1), inv.getArgument(2), 1));
 
-        assertThat(auditService.getEventsByType(null)).hasSize(2);
-        assertThat(auditService.getEventsForOrder("ORD-100")).hasSize(2);
-        assertThat(auditService.getCustomerEventsForOrder("ORD-100"))
-                .extracting(AuditEventDto::getEventType)
-                .containsExactly(AuditEventType.ORDER_CREATED);
-        assertThat(auditService.getEventsByType(AuditEventType.LOW_STOCK_ALERT))
+        Page<AuditEventDto> allPage = auditService.getEventsByType(null, oversizedAndSorted);
+        assertThat(allPage.getContent()).hasSize(2);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(auditEventRepository).findAllByOrderByCreatedAtDescIdDesc(pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+
+        Page<AuditEventDto> lowStockPage = auditService.getEventsByType(
+                AuditEventType.LOW_STOCK_ALERT, PageRequest.of(0, 12));
+        assertThat(lowStockPage.getContent())
                 .extracting(AuditEventDto::getEventType)
                 .containsExactly(AuditEventType.LOW_STOCK_ALERT);
+
+        assertThat(auditService.getEventsForOrder("ORD-100", PageRequest.of(0, 12)).getContent()).hasSize(2);
+        assertThat(auditService.getCustomerEventsForOrder("ORD-100", PageRequest.of(0, 12)).getContent())
+                .extracting(AuditEventDto::getEventType)
+                .containsExactly(AuditEventType.ORDER_CREATED);
+    }
+
+    @Test
+    void orderServicePaginatedGetAllOrdersPreservesIdOrderEnforcesRoleAndShortCircuitsEmpty() {
+        CustomerOrder older = CustomerOrder.builder()
+                .id(10L)
+                .orderNumber("ORD-010")
+                .customerName("Alice")
+                .customerEmail("alice@example.com")
+                .shippingAddress("Str. 1")
+                .status(OrderStatus.NEW)
+                .subtotal(Money.ofRon(new BigDecimal("100.00")))
+                .totalDiscount(Money.zeroRon())
+                .finalTotal(Money.ofRon(new BigDecimal("100.00")))
+                .build();
+        CustomerOrder newer = CustomerOrder.builder()
+                .id(20L)
+                .orderNumber("ORD-020")
+                .customerName("Bob")
+                .customerEmail("bob@example.com")
+                .shippingAddress("Str. 2")
+                .status(OrderStatus.PAID)
+                .subtotal(Money.ofRon(new BigDecimal("200.00")))
+                .totalDiscount(Money.zeroRon())
+                .finalTotal(Money.ofRon(new BigDecimal("200.00")))
+                .build();
+
+        Pageable oversizedAndSorted = PageRequest.of(0, 500, Sort.by(Sort.Direction.ASC, "orderNumber"));
+        when(customerOrderRepository.findOrderIdsPage(any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(20L, 10L), inv.getArgument(0), 2));
+        // Intentionally return in reverse order to verify IN-clause re-ordering
+        when(customerOrderRepository.findWithItemsByIdIn(List.of(20L, 10L)))
+                .thenReturn(List.of(older, newer));
+
+        Page<OrderDto> adminPage = orderService.getAllOrders(1L, UserRole.ADMIN, oversizedAndSorted);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(customerOrderRepository).findOrderIdsPage(pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(adminPage.getContent()).extracting(OrderDto::getOrderNumber)
+                .containsExactly("ORD-020", "ORD-010");
+
+        // Customer must ignore filterUserId and query own userId
+        when(customerOrderRepository.findOrderIdsPageByUserId(eq(55L), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
+
+        Page<OrderDto> emptyCustomerPage = orderService.getAllOrders(55L, UserRole.CUSTOMER, 999L, PageRequest.of(0, 12));
+        assertThat(emptyCustomerPage.getContent()).isEmpty();
+        assertThat(emptyCustomerPage.getTotalElements()).isZero();
+        verify(customerOrderRepository).findOrderIdsPageByUserId(eq(55L), any(Pageable.class));
+        verify(customerOrderRepository, never()).findWithItemsByIdIn(List.of());
     }
 }

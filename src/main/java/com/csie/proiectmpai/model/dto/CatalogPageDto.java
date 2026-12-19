@@ -14,9 +14,14 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CatalogPageDto {
-    private List<ProductDto> products;
+    @Builder.Default
+    private PageResponseDto<ProductDto> productPage = PageResponseDto.from(null);
     private ProductCategory[] categories;
     private boolean hasActiveFilter;
     @Builder.Default
     private List<PromotionDto> activePromotions = new ArrayList<>();
+
+    public List<ProductDto> getProducts() {
+        return productPage != null ? productPage.getContent() : List.of();
+    }
 }

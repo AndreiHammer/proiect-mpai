@@ -19,6 +19,7 @@ public final class Constants {
     public static final String VIEW_REGISTER = "register";
     public static final String MODEL_REGISTRATION_FORM = "registrationForm";
     public static final String MODEL_PAGE = "page";
+    public static final String MODEL_PAGINATION = "pagination";
     public static final String MODEL_FILTER = "filter";
     public static final String MODEL_CART = "cart";
     public static final String MODEL_CART_COUNT = "cartCount";
