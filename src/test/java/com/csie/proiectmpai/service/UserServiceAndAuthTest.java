@@ -5,12 +5,14 @@ import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.RegistrationForm;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -56,9 +58,9 @@ class UserServiceAndAuthTest {
                 .confirmPassword("secret123")
                 .build();
 
-        when(userRepository.existsByUsername("john_doe")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("john_doe")).thenReturn(false);
         when(userRepository.existsByEmail("john.doe@example.com")).thenReturn(false);
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(42L);
             return u;
@@ -67,7 +69,7 @@ class UserServiceAndAuthTest {
         User saved = userService.registerCustomer(form);
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(captor.capture());
+        verify(userRepository).saveAndFlush(captor.capture());
         User persisted = captor.getValue();
 
         assertThat(saved.getId()).isEqualTo(42L);
@@ -90,16 +92,23 @@ class UserServiceAndAuthTest {
                 .confirmPassword("secret123")
                 .build();
 
-        when(userRepository.existsByUsername("andreiciocan")).thenReturn(true);
+        when(userRepository.existsByUsernameIgnoreCase("andreiciocan")).thenReturn(true);
         assertThatThrownBy(() -> userService.registerCustomer(form))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("Username");
 
-        when(userRepository.existsByUsername("andreiciocan")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("andreiciocan")).thenReturn(false);
         when(userRepository.existsByEmail("andrei.ciocan@example.com")).thenReturn(true);
         assertThatThrownBy(() -> userService.registerCustomer(form))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("Email");
+
+        when(userRepository.existsByEmail("andrei.ciocan@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(User.class)))
+                .thenThrow(new DataIntegrityViolationException("unique constraint"));
+        assertThatThrownBy(() -> userService.registerCustomer(form))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("already registered");
     }
 
     @Test
@@ -113,9 +122,9 @@ class UserServiceAndAuthTest {
                 .role(UserRole.ADMIN)
                 .enabled(true)
                 .build();
-        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(userRepository.findByUsernameIgnoreCase("admin")).thenReturn(Optional.of(admin));
 
-        UserDetails details = customUserDetailsService.loadUserByUsername("  admin  ");
+        UserDetails details = customUserDetailsService.loadUserByUsername("  ADMIN  ");
 
         assertThat(details).isInstanceOf(CustomUserDetails.class);
         CustomUserDetails custom = (CustomUserDetails) details;
@@ -129,7 +138,7 @@ class UserServiceAndAuthTest {
 
     @Test
     void loadUserByUsernameThrowsWhenMissing() {
-        when(userRepository.findByUsername("unknown")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameIgnoreCase("unknown")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> customUserDetailsService.loadUserByUsername("unknown"))
                 .isInstanceOf(UsernameNotFoundException.class);

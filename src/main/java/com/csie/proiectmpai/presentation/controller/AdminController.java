@@ -13,6 +13,7 @@ import com.csie.proiectmpai.service.MpaiShopMapper;
 import com.csie.proiectmpai.service.ProductService;
 import com.csie.proiectmpai.service.PromotionService;
 import com.csie.proiectmpai.service.UserService;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
@@ -79,7 +80,7 @@ public class AdminController {
                 redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS,
                         "Product '" + updated.getName() + "' updated.");
             }
-        } catch (IllegalArgumentException | EntityNotFoundException ex) {
+        } catch (IllegalArgumentException | DuplicateResourceException | EntityNotFoundException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
         }
 
@@ -132,7 +133,7 @@ public class AdminController {
                 redirectAttributes.addFlashAttribute(Constants.FLASH_SUCCESS,
                         "Promotion '" + updated.getName() + "' updated.");
             }
-        } catch (IllegalArgumentException | EntityNotFoundException ex) {
+        } catch (IllegalArgumentException | DuplicateResourceException | EntityNotFoundException ex) {
             redirectAttributes.addFlashAttribute(Constants.FLASH_ERROR, ex.getMessage());
         }
 

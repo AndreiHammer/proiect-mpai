@@ -27,4 +27,14 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
               AND p.stockQuantity >= :quantity
             """)
     int decrementStockIfAvailable(@Param("productId") Long productId, @Param("quantity") int quantity);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Product p
+            SET p.stockQuantity = p.stockQuantity + :quantity,
+                p.version = p.version + 1
+            WHERE p.id = :productId
+              AND :quantity > 0
+            """)
+    int incrementStock(@Param("productId") Long productId, @Param("quantity") int quantity);
 }

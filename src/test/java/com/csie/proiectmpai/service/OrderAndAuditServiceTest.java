@@ -6,7 +6,6 @@ import com.csie.proiectmpai.model.dto.OrderEvent;
 import com.csie.proiectmpai.model.entity.AuditEvent;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.OrderItem;
-import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
@@ -28,18 +27,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -92,7 +92,7 @@ class OrderAndAuditServiceTest {
                 .build();
 
         when(customerOrderRepository.findWithItemsById(1L)).thenReturn(Optional.of(order));
-        when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(customerOrderRepository.saveAndFlush(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OrderDto result = orderService.applyAction(1L, OrderAction.PAY, 1L, UserRole.ADMIN);
 
@@ -122,43 +122,36 @@ class OrderAndAuditServiceTest {
                 .build();
 
         order.addItem(OrderItem.builder()
-                .productId(10L)
-                .productName("Existing Book")
-                .unitPrice(Money.ofRon(new BigDecimal("100.00")))
-                .quantity(2)
-                .lineTotal(Money.ofRon(new BigDecimal("200.00")))
-                .build());
-        order.addItem(OrderItem.builder()
                 .productId(99L)
                 .productName("Deleted Product")
                 .unitPrice(Money.ofRon(new BigDecimal("50.00")))
                 .quantity(1)
                 .lineTotal(Money.ofRon(new BigDecimal("50.00")))
                 .build());
+        order.addItem(OrderItem.builder()
+                .productId(10L)
+                .productName("Existing Book")
+                .unitPrice(Money.ofRon(new BigDecimal("100.00")))
+                .quantity(2)
+                .lineTotal(Money.ofRon(new BigDecimal("200.00")))
+                .build());
 
-        Product existingProduct = Product.builder().id(10L).stockQuantity(5).build();
         when(customerOrderRepository.findWithItemsById(2L)).thenReturn(Optional.of(order));
-        when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(productRepository.findAllById(any())).thenReturn(List.of(existingProduct));
+        when(customerOrderRepository.saveAndFlush(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productRepository.incrementStock(10L, 2)).thenReturn(1);
+        when(productRepository.incrementStock(99L, 1)).thenReturn(0);
 
         OrderDto result = orderService.applyAction(2L, OrderAction.CANCEL, 1L, UserRole.ADMIN);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getAllowedActions()).isEmpty();
-        assertThat(existingProduct.getStockQuantity()).isEqualTo(7);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Collection<Long>> idsCaptor = ArgumentCaptor.forClass(Collection.class);
-        verify(productRepository).findAllById(idsCaptor.capture());
-        assertThat(idsCaptor.getValue()).containsExactlyInAnyOrder(10L, 99L);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Iterable<Product>> savedProductsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        verify(productRepository).saveAll(savedProductsCaptor.capture());
-        assertThat(savedProductsCaptor.getValue()).containsExactly(existingProduct);
 
         ArgumentCaptor<OrderEvent> eventCaptor = ArgumentCaptor.forClass(OrderEvent.class);
-        verify(orderEventPublisher).publish(eventCaptor.capture());
+        InOrder inOrder = inOrder(customerOrderRepository, productRepository, orderEventPublisher);
+        inOrder.verify(customerOrderRepository).saveAndFlush(order);
+        inOrder.verify(productRepository).incrementStock(10L, 2);
+        inOrder.verify(productRepository).incrementStock(99L, 1);
+        inOrder.verify(orderEventPublisher).publish(eventCaptor.capture());
         assertThat(eventCaptor.getValue().getEventType()).isEqualTo(AuditEventType.ORDER_CANCELLED);
     }
 

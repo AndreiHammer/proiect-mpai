@@ -2,6 +2,7 @@ package com.csie.proiectmpai.service;
 
 import com.csie.proiectmpai.model.dto.AuditEventDto;
 import com.csie.proiectmpai.model.dto.OrderDto;
+import com.csie.proiectmpai.model.dto.OrderEvent;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.User;
@@ -15,10 +16,13 @@ import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.service.observer.OrderEventPublisher;
+import com.csie.proiectmpai.service.state.InvalidOrderStateTransitionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
@@ -63,6 +67,9 @@ class CheckoutFacadeIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private OrderEventPublisher orderEventPublisher;
 
     private Product book;
     private Product headphones;
@@ -183,6 +190,7 @@ class CheckoutFacadeIntegrationTest {
                 .build());
 
         assertThat(created.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(created.getOrderNumber()).matches("^ORD-\\d{8}-[0-9A-F]{12}$");
         assertThat(created.getAllowedActions()).containsExactly(OrderAction.CANCEL);
         assertThat(cartItemRepository.findAll()).isEmpty();
         assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(13);
@@ -259,6 +267,147 @@ class CheckoutFacadeIntegrationTest {
                 .orElseThrow();
         assertThat(persisted.getOrderNumber()).isEqualTo(created.getOrderNumber());
         assertThat(customerOrderRepository.findWithItemsByIdAndUserId(created.getId(), matei.getId())).isEmpty();
+    }
+
+    @Test
+    void concurrentCancelRequestsRestoreStockOnlyOnce() throws Exception {
+        cartService.addToCart(andrei.getId(), book.getId(), 3);
+
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
+                .customerName("Concurrent Cancel Test")
+                .customerEmail("concurrent-cancel@example.com")
+                .shippingAddress("Str. Victoriei nr. 10")
+                .build());
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(12);
+
+        CountDownLatch readyLatch = new CountDownLatch(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Throwable> cancelTask = () -> {
+                readyLatch.countDown();
+                assertThat(startLatch.await(5, TimeUnit.SECONDS)).isTrue();
+                try {
+                    orderService.applyAction(created.getId(), OrderAction.CANCEL, andrei.getId(), UserRole.CUSTOMER);
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                }
+            };
+
+            Future<Throwable> f1 = executor.submit(cancelTask);
+            Future<Throwable> f2 = executor.submit(cancelTask);
+            assertThat(readyLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            startLatch.countDown();
+
+            List<Throwable> outcomes = List.of(
+                    f1.get(10, TimeUnit.SECONDS) == null ? new NoError() : f1.get(10, TimeUnit.SECONDS),
+                    f2.get(10, TimeUnit.SECONDS) == null ? new NoError() : f2.get(10, TimeUnit.SECONDS)
+            );
+            long successes = outcomes.stream().filter(t -> t instanceof NoError).count();
+            List<Throwable> failures = outcomes.stream().filter(t -> !(t instanceof NoError)).toList();
+
+            assertThat(successes).isEqualTo(1);
+            assertThat(failures).hasSize(1);
+            assertThat(failures.getFirst()).isInstanceOfAny(
+                    ObjectOptimisticLockingFailureException.class,
+                    InvalidOrderStateTransitionException.class
+            );
+        }
+
+        CustomerOrder reloaded = customerOrderRepository.findById(created.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(15);
+
+        long cancelEvents = auditService.getEventsForOrder(created.getOrderNumber()).stream()
+                .filter(e -> e.getEventType() == AuditEventType.ORDER_CANCELLED)
+                .count();
+        assertThat(cancelEvents).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentCancelAndShipAllowOnlyOneTransition() throws Exception {
+        cartService.addToCart(andrei.getId(), book.getId(), 2);
+
+        OrderDto created = checkoutFacade.placeOrder(andrei.getId(), CheckoutForm.builder()
+                .customerName("Concurrent Race Test")
+                .customerEmail("concurrent-race@example.com")
+                .shippingAddress("Str. Victoriei nr. 10")
+                .payNow(true)
+                .build());
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(13);
+
+        CountDownLatch readyLatch = new CountDownLatch(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Throwable> cancelTask = () -> {
+                readyLatch.countDown();
+                assertThat(startLatch.await(5, TimeUnit.SECONDS)).isTrue();
+                try {
+                    orderService.applyAction(created.getId(), OrderAction.CANCEL, 0L, UserRole.ADMIN);
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                }
+            };
+            Callable<Throwable> shipTask = () -> {
+                readyLatch.countDown();
+                assertThat(startLatch.await(5, TimeUnit.SECONDS)).isTrue();
+                try {
+                    orderService.applyAction(created.getId(), OrderAction.SHIP, 0L, UserRole.ADMIN);
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                }
+            };
+
+            Future<Throwable> f1 = executor.submit(cancelTask);
+            Future<Throwable> f2 = executor.submit(shipTask);
+            assertThat(readyLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            startLatch.countDown();
+
+            Throwable r1 = f1.get(10, TimeUnit.SECONDS);
+            Throwable r2 = f2.get(10, TimeUnit.SECONDS);
+            List<Throwable> outcomes = List.of(
+                    r1 == null ? new NoError() : r1,
+                    r2 == null ? new NoError() : r2
+            );
+            long successes = outcomes.stream().filter(t -> t instanceof NoError).count();
+            List<Throwable> failures = outcomes.stream().filter(t -> !(t instanceof NoError)).toList();
+
+            assertThat(successes).isEqualTo(1);
+            assertThat(failures).hasSize(1);
+            assertThat(failures.getFirst()).isInstanceOfAny(
+                    ObjectOptimisticLockingFailureException.class,
+                    InvalidOrderStateTransitionException.class
+            );
+        }
+
+        CustomerOrder reloaded = customerOrderRepository.findById(created.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isIn(OrderStatus.CANCELLED, OrderStatus.SHIPPED);
+        int expectedStock = reloaded.getStatus() == OrderStatus.CANCELLED ? 15 : 13;
+        assertThat(productRepository.findById(book.getId()).orElseThrow().getStockQuantity()).isEqualTo(expectedStock);
+    }
+
+    @Test
+    void orderEventObserversDoNotRunWhenTransactionRollsBack() {
+        String rolledBackOrderNumber = "ORD-ROLLBACK-001";
+
+        transactionTemplate.executeWithoutResult(status -> {
+            orderEventPublisher.publish(OrderEvent.builder()
+                    .eventType(AuditEventType.ORDER_CREATED)
+                    .orderNumber(rolledBackOrderNumber)
+                    .newStatus(OrderStatus.NEW)
+                    .message("Should not be persisted on rollback")
+                    .build());
+            status.setRollbackOnly();
+        });
+
+        assertThat(auditService.getEventsForOrder(rolledBackOrderNumber)).isEmpty();
+    }
+
+    private static final class NoError extends Throwable {
     }
 
     private List<Integer> runConcurrentStockDecrements(Long productId, int quantity, int threadCount)

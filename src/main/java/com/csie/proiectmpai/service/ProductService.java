@@ -6,10 +6,12 @@ import com.csie.proiectmpai.model.form.CatalogFilterForm;
 import com.csie.proiectmpai.model.form.ProductForm;
 import com.csie.proiectmpai.model.specification.*;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -65,7 +67,12 @@ public class ProductService {
         final String sku = trimOrNull(productForm.getSku());
         ensureUniqueSku(sku, null);
 
-        final Product savedProduct = productRepository.save(mpaiShopMapper.toProduct(productForm));
+        final Product savedProduct;
+        try {
+            savedProduct = productRepository.saveAndFlush(mpaiShopMapper.toProduct(productForm));
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateResourceException("A product with SKU '" + sku + "' already exists", ex);
+        }
         log.info("Created product id={} (sku={})", savedProduct.getId(), savedProduct.getSku());
 
         return mpaiShopMapper.toProductDto(savedProduct);
@@ -84,7 +91,12 @@ public class ProductService {
         foundProduct.setPrice(toRonOrNull(productForm.getPrice()));
         foundProduct.setStockQuantity(productForm.getStockQuantity());
 
-        final Product updatedProduct = productRepository.save(foundProduct);
+        final Product updatedProduct;
+        try {
+            updatedProduct = productRepository.saveAndFlush(foundProduct);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateResourceException("A product with SKU '" + sku + "' already exists", ex);
+        }
         log.info("Updated product id={} (sku={})", updatedProduct.getId(), updatedProduct.getSku());
 
         return mpaiShopMapper.toProductDto(updatedProduct);
@@ -106,7 +118,7 @@ public class ProductService {
     private void ensureUniqueSku(String sku, Long excludedProductId) {
         productRepository.findBySkuIgnoreCase(sku).ifPresent(existing -> {
             if (!existing.getId().equals(excludedProductId)) {
-                throw new IllegalArgumentException("A product with SKU '" + sku + "' already exists");
+                throw new DuplicateResourceException("A product with SKU '" + sku + "' already exists");
             }
         });
     }

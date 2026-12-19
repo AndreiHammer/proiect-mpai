@@ -8,3 +8,7 @@ spring:
     console:
       enabled: true
       path: /h2-console
+
+app:
+  demo:
+    enabled: true

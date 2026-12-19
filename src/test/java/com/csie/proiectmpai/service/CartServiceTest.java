@@ -15,6 +15,7 @@ import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -127,7 +129,7 @@ class CartServiceTest {
         cartService.addToCart(USER_ID, 1L, 2);
 
         ArgumentCaptor<CartItem> captor = ArgumentCaptor.forClass(CartItem.class);
-        verify(cartItemRepository).save(captor.capture());
+        verify(cartItemRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getQuantity()).isEqualTo(2);
         assertThat(captor.getValue().getUser()).isEqualTo(userRef);
 
@@ -154,6 +156,14 @@ class CartServiceTest {
         assertThatThrownBy(() -> cartService.addToCart(USER_ID, 1L, 2))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("only 5 in stock");
+
+        when(cartItemRepository.findByUserIdAndProductId(USER_ID, 1L)).thenReturn(Optional.empty());
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(User.builder().id(USER_ID).build());
+        when(cartItemRepository.saveAndFlush(any(CartItem.class)))
+                .thenThrow(new DataIntegrityViolationException("unique cart item"));
+        assertThatThrownBy(() -> cartService.addToCart(USER_ID, 1L, 1))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("concurrently");
     }
 
     @Test

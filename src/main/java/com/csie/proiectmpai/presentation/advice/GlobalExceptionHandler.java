@@ -1,5 +1,6 @@
 package com.csie.proiectmpai.presentation.advice;
 
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.service.state.InvalidOrderStateTransitionException;
 import com.csie.proiectmpai.utils.Constants;
 import jakarta.persistence.EntityNotFoundException;
@@ -30,6 +31,12 @@ public class GlobalExceptionHandler {
     public ModelAndView handleBadRequest(RuntimeException ex) {
         log.warn("Invalid request: {}", ex.getMessage());
         return buildErrorView(HttpStatus.BAD_REQUEST, "Invalid Operation", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ModelAndView handleDuplicateResource(DuplicateResourceException ex) {
+        log.warn("Duplicate resource conflict: {}", ex.getMessage());
+        return buildErrorView(HttpStatus.CONFLICT, "Duplicate Resource", ex.getMessage());
     }
 
     @ExceptionHandler({

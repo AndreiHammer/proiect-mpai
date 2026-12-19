@@ -9,9 +9,11 @@ import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -164,7 +166,11 @@ public class CartService {
                 .build());
         cartItem.setQuantity(newQuantity);
 
-        cartItemRepository.save(cartItem);
+        try {
+            cartItemRepository.saveAndFlush(cartItem);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateResourceException("Cart item was added concurrently. Please refresh and try again.", ex);
+        }
         log.info("Added {} unit(s) of '{}' (productId={}) to cart for userId={}; new quantity={}/{}",
                 quantity, product.getName(), productId, userId, newQuantity, product.getStockQuantity());
     }

@@ -1,9 +1,11 @@
 package com.csie.proiectmpai.config;
 
 import com.csie.proiectmpai.model.entity.CustomerOrder;
+import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
+import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
 import com.csie.proiectmpai.service.CustomUserDetails;
 import com.csie.proiectmpai.utils.Constants;
@@ -12,19 +14,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,6 +52,9 @@ class SecurityConfigTest {
 
     @Autowired
     private CustomerOrderRepository customerOrderRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -303,5 +315,138 @@ class SecurityConfigTest {
         mockMvc.perform(get("/admin/products").with(user(adminDetails)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">15<")));
+    }
+
+    @Test
+    void anonymousApiRequestsReturnJson401WithoutRedirectOrSession() throws Exception {
+        MvcResult cartResult = mockMvc.perform(get("/api/mpai/shop/cart").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("Basic")))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.instance").value("/api/mpai/shop/cart"))
+                .andReturn();
+        assertThat(cartResult.getRequest().getSession(false)).isNull();
+
+        mockMvc.perform(get("/api/mpai/shop/admin/products"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(post("/api/mpai/shop/cart/checkout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Test",
+                                  "customerEmail": "test@example.com",
+                                  "shippingAddress": "Test Street 1"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void apiBasicAuthWorksStatelesslyWithoutCsrfToken() throws Exception {
+        MvcResult cartGet = mockMvc.perform(get("/api/mpai/shop/cart")
+                        .with(httpBasic("andreiciocan", "andreiciocan")))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(cartGet.getRequest().getSession(false)).isNull();
+
+        Product inStockProduct = productRepository.findAll().stream()
+                .filter(p -> p.getStockQuantity() > 0)
+                .findFirst()
+                .orElseThrow();
+
+        MvcResult addCart = mockMvc.perform(post("/api/mpai/shop/cart/items")
+                        .with(httpBasic("andreiciocan", "andreiciocan"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productId": %d,
+                                  "quantity": 1
+                                }
+                                """.formatted(inStockProduct.getId())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(addCart.getRequest().getSession(false)).isNull();
+
+        MvcResult clearCart = mockMvc.perform(delete("/api/mpai/shop/cart")
+                        .with(httpBasic("andreiciocan", "andreiciocan")))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        assertThat(clearCart.getRequest().getSession(false)).isNull();
+
+        MvcResult adminProducts = mockMvc.perform(get("/api/mpai/shop/admin/products")
+                        .with(httpBasic("admin", "admin")))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(adminProducts.getRequest().getSession(false)).isNull();
+
+        MvcResult invalidCreds = mockMvc.perform(get("/api/mpai/shop/cart")
+                        .with(httpBasic("andreiciocan", "wrongpassword")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andReturn();
+        assertThat(invalidCreds.getRequest().getSession(false)).isNull();
+
+        MvcResult forbidden = mockMvc.perform(get("/api/mpai/shop/admin/products")
+                        .with(httpBasic("andreiciocan", "andreiciocan")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.instance").value("/api/mpai/shop/admin/products"))
+                .andReturn();
+        assertThat(forbidden.getRequest().getSession(false)).isNull();
+    }
+
+    @Test
+    void mvcFormLoginSessionCookieIsNotAcceptedByStatelessApi() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("username", "andreiciocan")
+                        .param("password", "andreiciocan"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/catalog"))
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+
+        mockMvc.perform(get("/cart").session(session))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/mpai/shop/cart").session(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(post("/api/mpai/shop/cart/checkout")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Andrei Ciocan",
+                                  "customerEmail": "andrei@mpaishop.ro",
+                                  "shippingAddress": "Str. Victoriei 10"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void mvcEndpointsDoNotAuthenticateWithHttpBasic() throws Exception {
+        mockMvc.perform(get("/cart")
+                        .accept(MediaType.TEXT_HTML)
+                        .with(httpBasic("andreiciocan", "andreiciocan")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
     }
 }

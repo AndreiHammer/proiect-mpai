@@ -38,7 +38,7 @@
             New here? <a th:href="@{/register}" class="promo-cart-link">Create a customer account</a>
         </p>
 
-        <div class="demo-accounts">
+        <div class="demo-accounts" th:if="${showDemoAccounts}">
             <strong>Demo accounts:</strong>
             <span><code>admin</code> / <code>admin</code> (Admin)</span> &middot;
             <span><code>andreiciocan</code> / <code>andreiciocan</code> (Customer)</span> &middot;

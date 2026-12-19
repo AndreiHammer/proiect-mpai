@@ -153,4 +153,30 @@ class ProductRepositoryTest {
         assertThat(afterSecond.getStockQuantity()).isEqualTo(2);
         assertThat(afterSecond.getVersion()).isEqualTo(1L);
     }
+
+    @Test
+    void incrementStockUpdatesAtomicallyAndReturnsZeroForMissingOrNonPositiveQuantity() {
+        Product saved = productRepository.saveAndFlush(Product.builder()
+                .sku("ATOMIC-INC-001")
+                .name("Atomic Increment Product")
+                .category(ProductCategory.ELECTRONICS)
+                .price(Money.ofRon(new BigDecimal("199.00")))
+                .stockQuantity(5)
+                .build());
+        assertThat(saved.getVersion()).isEqualTo(0L);
+
+        int updated = productRepository.incrementStock(saved.getId(), 3);
+        assertThat(updated).isEqualTo(1);
+
+        Product reloaded = productRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getStockQuantity()).isEqualTo(8);
+        assertThat(reloaded.getVersion()).isEqualTo(1L);
+
+        assertThat(productRepository.incrementStock(saved.getId(), 0)).isEqualTo(0);
+        Product afterZero = productRepository.findById(saved.getId()).orElseThrow();
+        assertThat(afterZero.getStockQuantity()).isEqualTo(8);
+        assertThat(afterZero.getVersion()).isEqualTo(1L);
+
+        assertThat(productRepository.incrementStock(999999L, 2)).isEqualTo(0);
+    }
 }

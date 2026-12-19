@@ -1,8 +1,6 @@
 spring:
   application:
     name: proiect-mpai
-  profiles:
-    default: h2
   threads:
     virtual:
       enabled: true
@@ -12,6 +10,18 @@ spring:
       ddl-auto: validate
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+
+app:
+  demo:
+    enabled: ${APP_DEMO_ENABLED:false}
+
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 logging:
   level:

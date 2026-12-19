@@ -4,7 +4,6 @@ import com.csie.proiectmpai.model.dto.OrderDto;
 import com.csie.proiectmpai.model.dto.OrderEvent;
 import com.csie.proiectmpai.model.entity.CustomerOrder;
 import com.csie.proiectmpai.model.entity.OrderItem;
-import com.csie.proiectmpai.model.entity.Product;
 import com.csie.proiectmpai.model.enumtype.AuditEventType;
 import com.csie.proiectmpai.model.enumtype.OrderAction;
 import com.csie.proiectmpai.model.enumtype.OrderStatus;
@@ -20,12 +19,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.TreeMap;
 
 @Service
 @Slf4j
@@ -94,7 +90,7 @@ public class OrderService {
         final OrderStatus newStatus = orderStateResolver.transition(previousStatus, action);
 
         order.setStatus(newStatus);
-        customerOrderRepository.save(order);
+        customerOrderRepository.saveAndFlush(order);
 
         if (action == OrderAction.CANCEL) {
             restoreStockOnCancelledOrder(order);
@@ -127,36 +123,20 @@ public class OrderService {
     }
 
     private void restoreStockOnCancelledOrder(CustomerOrder order) {
-        final Set<Long> productIds = order.getItems().stream()
-                .filter(item -> item.getProductId() != null && item.getQuantity() != null)
-                .map(OrderItem::getProductId)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
-        if (productIds.isEmpty()) {
-            return;
-        }
-
-        final Map<Long, Product> productsById = productRepository.findAllById(productIds).stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity()));
-
-        final Set<Product> productsToSave = new LinkedHashSet<>();
+        final Map<Long, Integer> quantitiesByProductId = new TreeMap<>();
         for (OrderItem item : order.getItems()) {
-            if (item.getProductId() == null || item.getQuantity() == null) {
+            if (item.getProductId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
                 continue;
             }
-            final Product product = productsById.get(item.getProductId());
-            if (product == null) {
-                log.warn("Skipping stock restore for cancelled order {}: productId={} no longer exists",
-                        order.getOrderNumber(), item.getProductId());
-                continue;
-            }
-            final int currentStock = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
-            product.setStockQuantity(currentStock + item.getQuantity());
-            productsToSave.add(product);
+            quantitiesByProductId.merge(item.getProductId(), item.getQuantity(), Integer::sum);
         }
 
-        if (!productsToSave.isEmpty()) {
-            productRepository.saveAll(productsToSave);
+        for (Map.Entry<Long, Integer> entry : quantitiesByProductId.entrySet()) {
+            final int updated = productRepository.incrementStock(entry.getKey(), entry.getValue());
+            if (updated == 0) {
+                log.warn("Skipping stock restore for cancelled order {}: productId={} no longer exists",
+                        order.getOrderNumber(), entry.getKey());
+            }
         }
     }
 

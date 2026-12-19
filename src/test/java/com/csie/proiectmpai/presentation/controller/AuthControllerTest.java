@@ -40,7 +40,8 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name(Constants.VIEW_LOGIN))
                 .andExpect(content().string(containsString("_csrf")))
-                .andExpect(content().string(containsString("Sign In")));
+                .andExpect(content().string(containsString("Sign In")))
+                .andExpect(content().string(containsString("Demo accounts:")));
 
         mockMvc.perform(get("/login").param("error", ""))
                 .andExpect(status().isOk())

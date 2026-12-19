@@ -14,18 +14,22 @@ import com.csie.proiectmpai.repository.CartItemRepository;
 import com.csie.proiectmpai.repository.CustomerOrderRepository;
 import com.csie.proiectmpai.repository.ProductRepository;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import com.csie.proiectmpai.service.observer.OrderEventPublisher;
 import com.csie.proiectmpai.service.state.OrderStateResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,6 +48,7 @@ public class CheckoutFacade {
     private final OrderStateResolver orderStateResolver;
     private final OrderEventPublisher orderEventPublisher;
     private final MpaiShopMapper mpaiShopMapper;
+    private final Clock clock;
 
     @Transactional
     public OrderDto placeOrder(Long userId, CheckoutForm checkoutForm) {
@@ -153,7 +158,11 @@ public class CheckoutFacade {
             order.addItem(mpaiShopMapper.toOrderItem(cartItem));
         }
 
-        return customerOrderRepository.save(order);
+        try {
+            return customerOrderRepository.saveAndFlush(order);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateResourceException("Order number conflict while placing order. Please try again.", ex);
+        }
     }
 
     private List<ProductDto> decrementStockAndCollectAffectedProducts(List<CartItem> cartItems) {
@@ -210,13 +219,13 @@ public class CheckoutFacade {
     }
 
     private String generateUniqueOrderNumber() {
-        final String datePart = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        final String datePart = LocalDate.now(clock).format(DateTimeFormatter.BASIC_ISO_DATE);
         String candidate;
         do {
             final String randomSuffix = UUID.randomUUID().toString()
                     .replace("-", "")
-                    .substring(0, 4)
-                    .toUpperCase();
+                    .substring(0, 12)
+                    .toUpperCase(Locale.ROOT);
             candidate = "ORD-" + datePart + "-" + randomSuffix;
         } while (customerOrderRepository.existsByOrderNumber(candidate));
         return candidate;

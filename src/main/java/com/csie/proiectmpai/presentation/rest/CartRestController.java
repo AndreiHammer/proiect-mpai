@@ -1,4 +1,4 @@
-package com.csie.proiectmpai.api;
+package com.csie.proiectmpai.presentation.rest;
 
 import com.csie.proiectmpai.model.dto.*;
 import com.csie.proiectmpai.model.form.CheckoutForm;

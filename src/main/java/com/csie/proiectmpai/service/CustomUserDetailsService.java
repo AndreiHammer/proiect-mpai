@@ -10,6 +10,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -20,8 +22,8 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        final String normalizedUsername = username == null ? "" : username.trim();
-        final User user = userRepository.findByUsername(normalizedUsername)
+        final String normalizedUsername = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        final User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
                 .orElseThrow(() -> {
                     log.debug("Authentication failed: username '{}' not found", normalizedUsername);
                     return new UsernameNotFoundException("User not found: " + normalizedUsername);

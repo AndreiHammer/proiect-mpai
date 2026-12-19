@@ -5,8 +5,10 @@ import com.csie.proiectmpai.model.entity.User;
 import com.csie.proiectmpai.model.enumtype.UserRole;
 import com.csie.proiectmpai.model.form.RegistrationForm;
 import com.csie.proiectmpai.repository.UserRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +26,15 @@ public class UserService {
 
     @Transactional
     public User registerCustomer(RegistrationForm form) {
-        final String username = form.getUsername().trim();
+        final String username = form.getUsername().trim().toLowerCase(Locale.ROOT);
         final String email = form.getEmail().trim().toLowerCase(Locale.ROOT);
         final String fullName = form.getFullName().trim();
 
-        if (userRepository.existsByUsername(username)) {
-            throw new IllegalArgumentException("Username '" + username + "' is already taken.");
+        if (userRepository.existsByUsernameIgnoreCase(username)) {
+            throw new DuplicateResourceException("Username '" + username + "' is already taken.");
         }
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email '" + email + "' is already registered.");
+            throw new DuplicateResourceException("Email '" + email + "' is already registered.");
         }
 
         final User user = User.builder()
@@ -44,7 +46,12 @@ public class UserService {
                 .enabled(true)
                 .build();
 
-        final User savedUser = userRepository.save(user);
+        final User savedUser;
+        try {
+            savedUser = userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateResourceException("Username or email is already registered.", ex);
+        }
         log.info("Registered new customer account: id={}, username={}",
                 savedUser.getId(), savedUser.getUsername());
         return savedUser;

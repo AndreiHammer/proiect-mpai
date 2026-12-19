@@ -8,6 +8,7 @@ import com.csie.proiectmpai.model.form.CatalogFilterForm;
 import com.csie.proiectmpai.model.form.ProductForm;
 import com.csie.proiectmpai.model.valueobject.Money;
 import com.csie.proiectmpai.repository.ProductRepository;
+import com.csie.proiectmpai.exception.DuplicateResourceException;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -156,7 +158,7 @@ class ProductServiceTest {
                 .build();
 
         when(productRepository.findBySkuIgnoreCase("NEW-001")).thenReturn(Optional.empty());
-        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(inv -> {
             Product saved = inv.getArgument(0);
             saved.setId(10L);
             return saved;
@@ -181,8 +183,22 @@ class ProductServiceTest {
                 .build();
 
         assertThatThrownBy(() -> productService.createProduct(duplicateForm))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("BOOK-001");
+
+        when(productRepository.findBySkuIgnoreCase("RACE-001")).thenReturn(Optional.empty());
+        when(productRepository.saveAndFlush(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException("unique sku"));
+        ProductForm raceForm = ProductForm.builder()
+                .sku("RACE-001")
+                .name("Race")
+                .category(ProductCategory.BOOKS)
+                .price(new BigDecimal("10.00"))
+                .stockQuantity(1)
+                .build();
+        assertThatThrownBy(() -> productService.createProduct(raceForm))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("RACE-001");
     }
 
     @Test
@@ -198,7 +214,7 @@ class ProductServiceTest {
 
         when(productRepository.findById(1L)).thenReturn(Optional.of(cleanCode));
         when(productRepository.findBySkuIgnoreCase("BOOK-001")).thenReturn(Optional.of(cleanCode));
-        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ProductDto updated = productService.updateProduct(1L, validUpdate);
 
@@ -218,7 +234,7 @@ class ProductServiceTest {
         when(productRepository.findBySkuIgnoreCase("ELEC-001")).thenReturn(Optional.of(headphones));
 
         assertThatThrownBy(() -> productService.updateProduct(1L, conflictingSku))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("ELEC-001");
 
         when(productRepository.findById(404L)).thenReturn(Optional.empty());
